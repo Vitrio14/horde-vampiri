@@ -1150,6 +1150,35 @@ window.caricaMembroPerEdit = (nome) => {
     vampireToast("Dati caricati. Modifica e premi Aggiungi/Aggiorna.", "info");
 };
 
+/** Ordine gradi ufficiale: Ekaton → Mentore → Adulto → Neonato (M/F stesso livello) */
+const ORDINE_GRADI = {
+    'ekaton': 1,
+    'originario': 1,
+    'originaria': 1,
+    'mentore': 2,
+    'mentori': 2,
+    'adulto': 3,
+    'adulta': 3,
+    'adulti': 3,
+    'neonato': 4,
+    'neonata': 4,
+    'neonati': 4,
+    'anziano': 5, // legacy
+    'anziana': 5
+};
+
+function rankGrado(grado) {
+    return ORDINE_GRADI[String(grado || '').toLowerCase().trim()] || 99;
+}
+
+/** Confronta due membri: prima per grado (Ekaton→…→Neonato), poi per nome */
+function compareMembriPerGrado(a, b) {
+    const ga = rankGrado(a?.grado);
+    const gb = rankGrado(b?.grado);
+    if (ga !== gb) return ga - gb;
+    return String(a?.nome || '').localeCompare(String(b?.nome || ''), 'it');
+}
+
 function contaGradiMembri() {
     // Contatori su tutti i membri (sospesi inclusi)
     // Unificati M/F: Ekaton | Mentori | Adulti | Neonati
@@ -1266,29 +1295,8 @@ function htmlBloccoContatoriMembri(compact) {
 }
 
 function renderVampiriLists() {
-    // Ordine gradi: Originario → Originaria → Mentore → Adulto → Adulta → Neonato → Neonata
     // Ordine gradi: Ekaton → Mentore → Adulto/a → Neonato/a (M/F stesso livello)
-    const ordineGradi = {
-        'ekaton': 1,
-        'originario': 1,
-        'originaria': 1,
-        'mentore': 2,
-        'mentori': 2,
-        'adulto': 3,
-        'adulta': 3,
-        'adulti': 3,
-        'neonato': 4,
-        'neonata': 4,
-        'neonati': 4,
-        'anziano': 5, // legacy
-        'anziana': 5
-    };
-    listaVampiri.sort((a, b) => {
-        const ga = ordineGradi[(a.grado || "").toLowerCase().trim()] || 99;
-        const gb = ordineGradi[(b.grado || "").toLowerCase().trim()] || 99;
-        if (ga !== gb) return ga - gb;
-        return (a.nome || "").localeCompare(b.nome || "", 'it');
-    });
+    listaVampiri.sort(compareMembriPerGrado);
 
     const attivi = membriAttivi();
 
@@ -5325,11 +5333,12 @@ function escapeHtmlRazze(s) {
     return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-/** Membri assegnati a una razza (campo razzaId sul documento membri) */
+/** Membri assegnati a una razza (campo razzaId sul documento membri)
+ *  Ordine: Ekaton → Mentore → Adulto → Neonato, poi nome A–Z */
 function membriDiRazza(razzaId) {
     const rid = String(razzaId || '');
     return (listaVampiri || []).filter(m => String(m.razzaId || '') === rid)
-        .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'it'));
+        .sort(compareMembriPerGrado);
 }
 
 window.renderRazzeSezione = function() {
@@ -5424,10 +5433,11 @@ window.renderAdminRazze = function() {
     if (selMembro) {
         const cur = selMembro.value;
         const opts = ['<option value="">— Seleziona membro —</option>'].concat(
-            (listaVampiri || []).slice().sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'it'))
+            (listaVampiri || []).slice().sort(compareMembriPerGrado)
                 .map(m => {
                     const razzaNome = m.razzaId ? ((listaRazze || []).find(r => r.id === m.razzaId)?.nome || m.razzaId) : '—';
-                    return `<option value="${escapeHtmlRazze(m.nome)}">${escapeHtmlRazze(m.nome)} (${escapeHtmlRazze(razzaNome)})</option>`;
+                    const gradoLabel = m.grado ? ` · ${m.grado}` : '';
+                    return `<option value="${escapeHtmlRazze(m.nome)}">${escapeHtmlRazze(m.nome)}${escapeHtmlRazze(gradoLabel)} (${escapeHtmlRazze(razzaNome)})</option>`;
                 })
         );
         selMembro.innerHTML = opts.join('');
@@ -5441,7 +5451,7 @@ window.renderAdminRazze = function() {
             tAs.innerHTML = '<tr><td colspan="4" style="opacity:0.5;text-align:center;padding:16px;">Nessun membro assegnato a una razza.</td></tr>';
         } else {
             tAs.innerHTML = withRazza
-                .sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'it'))
+                .sort(compareMembriPerGrado)
                 .map(m => {
                     const rn = (listaRazze || []).find(r => r.id === m.razzaId)?.nome || m.razzaId || '—';
                     return `<tr>
