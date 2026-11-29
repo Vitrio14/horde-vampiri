@@ -1177,49 +1177,60 @@ function normalizzaNomeFamiglia(s) {
     return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 }
 
-/** Contatori famiglie fisse (match sul nome della razza/famiglia assegnata) */
+/** Contatori famiglie: usa le famiglie reali in listaRazze + assegnazioni razzaId sui membri */
 function contaMembriFamiglie() {
-    const families = [
-        { label: 'Drakovic', keys: ['drakovic', 'drakovic'] },
-        { label: 'Nosferatu', keys: ['nosferatu'] },
-        { label: 'Strigoi', keys: ['strigoi'] },
-        { label: 'Banshee', keys: ['banshee'] }
-    ];
-    // mappa razzaId → bucket famiglia
-    const idToBucket = {};
+    // Ordine preferito per famiglie note (match sul nome normalizzato)
+    const preferredKeys = ['drakovic', 'nosferatu', 'strigoi', 'banshee'];
+
+    const byId = {};
     (listaRazze || []).forEach(r => {
-        const n = normalizzaNomeFamiglia(r.nome);
-        for (const f of families) {
-            if (f.keys.some(k => n === k || n.includes(k))) {
-                idToBucket[String(r.id)] = f.label;
-                break;
-            }
-        }
+        const id = String(r.id);
+        byId[id] = {
+            id,
+            label: (r.nome || '—').trim() || '—',
+            nomeNorm: normalizzaNomeFamiglia(r.nome),
+            ordine: Number(r.ordine) || 0,
+            count: 0
+        };
     });
-    const counts = {};
-    families.forEach(f => { counts[f.label] = 0; });
+
     let senza = 0;
     (listaVampiri || []).forEach(m => {
-        const rid = String(m.razzaId || '');
+        const rid = String(m.razzaId || '').trim();
         if (!rid) { senza++; return; }
-        const bucket = idToBucket[rid];
-        if (bucket) counts[bucket]++;
-        else {
-            // match diretto se razzaId non in lista ma nome coincidente
-            const r = (listaRazze || []).find(x => String(x.id) === rid);
-            const n = normalizzaNomeFamiglia(r?.nome);
-            let hit = false;
-            for (const f of families) {
-                if (f.keys.some(k => n === k || n.includes(k))) {
-                    counts[f.label]++;
-                    hit = true;
-                    break;
-                }
-            }
-            if (!hit) senza++;
+        if (byId[rid]) {
+            byId[rid].count++;
+        } else {
+            // razzaId orfano (famiglia eliminata o non ancora in cache)
+            senza++;
         }
     });
-    return { rows: families.map(f => ({ label: f.label, count: counts[f.label] })), senza };
+
+    const rows = Object.values(byId).sort((a, b) => {
+        const ia = preferredKeys.findIndex(k => a.nomeNorm === k || a.nomeNorm.includes(k));
+        const ib = preferredKeys.findIndex(k => b.nomeNorm === k || b.nomeNorm.includes(k));
+        const pa = ia === -1 ? 999 : ia;
+        const pb = ib === -1 ? 999 : ib;
+        if (pa !== pb) return pa - pb;
+        if (a.ordine !== b.ordine) return a.ordine - b.ordine;
+        return String(a.label).localeCompare(String(b.label), 'it');
+    }).map(r => ({ label: r.label, count: r.count }));
+
+    // Se non c'è ancora alcuna famiglia caricata, mostra comunque i 4 bucket a zero
+    // (listaRazze arriva subito dopo via attachRazze in core)
+    if (!rows.length) {
+        return {
+            rows: [
+                { label: 'Drakovic', count: 0 },
+                { label: 'Nosferatu', count: 0 },
+                { label: 'Strigoi', count: 0 },
+                { label: 'Banshee', count: 0 }
+            ],
+            senza: (listaVampiri || []).length
+        };
+    }
+
+    return { rows, senza };
 }
 
 function htmlContatoriRanghi(compact) {
@@ -2883,6 +2894,7 @@ function startFirestoreListeners() {
         });
     }, (err) => console.warn('[membri live]', err?.code || err));
 
+
     onSnapshot(
         query(collection(db, "comunicazioni"), orderBy("timestamp", "desc"), limit(30)),
         (snap) => {
@@ -3032,6 +3044,8 @@ function startFirestoreListeners() {
         }, (err) => console.warn('[razze]', err));
     }
 
+    // Famiglie in core: contatori su Generale / Gestione Membri senza dover aprire la tab
+    attachRazze();
 
     function attachAlbero() {
         if (_unsubs.albero) return;
@@ -5531,6 +5545,7 @@ window.eliminaRazza = async function(id) {
         listaVampiri = (listaVampiri || []).map(m => String(m.razzaId || '') === String(id) ? { ...m, razzaId: '' } : m);
         logSystemEvent('razze', 'elimina', `Razza eliminata: ${nome}`, { id, membriScollegati: n });
         vampireToast('Razza eliminata.', 'success');
+        renderVampiriLists?.();
         window.renderAdminRazze?.();
         window.renderRazzeSezione?.();
     } catch (err) {
@@ -5552,6 +5567,7 @@ window.assegnaMembroARazza = async function() {
         const rn = (listaRazze || []).find(r => r.id === razzaId)?.nome || razzaId;
         logSystemEvent('razze', 'assegna', `Assegnato ${nome} → ${rn}`, { nome, razzaId });
         vampireToast(`${nome} assegnato a ${rn}.`, 'success');
+        renderVampiriLists?.();
         window.renderAdminRazze?.();
         window.renderRazzeSezione?.();
     } catch (err) {
@@ -5567,6 +5583,7 @@ window.rimuoviMembroDaRazza = async function(nome) {
         listaVampiri = (listaVampiri || []).map(m => m.nome === nome ? { ...m, razzaId: '' } : m);
         logSystemEvent('razze', 'scollega', `Rimosso ${nome} dalla razza`, { nome });
         vampireToast(`${nome} rimosso dalla razza.`, 'success');
+        renderVampiriLists?.();
         window.renderAdminRazze?.();
         window.renderRazzeSezione?.();
     } catch (err) {
