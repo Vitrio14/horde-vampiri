@@ -1548,6 +1548,14 @@ window.renderAdminMateriali = () => {
             wrapper.className = "vamp-card";
             wrapper.innerHTML = `
                 <h2>Archivio Database Vendita Materiali</h2>
+                <p style="font-size:0.72rem;color:var(--text-dim);margin-bottom:12px;">Di default solo la <strong style="color:var(--gold-accent);">settimana corrente</strong>. Altre settimane: seleziona e premi «Carica».</p>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px;">
+                    <div class="form-group" style="margin:0;min-width:220px;flex:1;">
+                        <label>Settimana</label>
+                        <select id="archivio-mat-week-select" onchange="window.onArchivioMatWeekChange()"></select>
+                    </div>
+                    <button type="button" onclick="window.loadArchivioMatWeekFromSelect()" style="width:auto;padding:12px 16px;font-size:0.7rem;">Carica settimana</button>
+                </div>
                 <div class="search-box" style="display:flex; gap:10px; margin-bottom: 10px;">
                     <input type="text" id="search-admin-mat" placeholder="Filtra vampiro, materiale o acquirente..." onkeyup="window.renderAdminMateriali()">
                     <select id="filter-admin-tipo-mat" onchange="window.renderAdminMateriali()" style="padding: 10px; background: #1a1a1a; color: #e0e0e0; border: 1px solid #333; border-radius: 5px;">
@@ -1564,6 +1572,7 @@ window.renderAdminMateriali = () => {
             }
             container = document.getElementById('admin-materiali-container');
             popolaFiltroMateriali();
+            if (typeof window.setupArchivioWeekSelect === 'function') window.setupArchivioWeekSelect();
         } else {
             return;
         }
@@ -1574,7 +1583,10 @@ window.renderAdminMateriali = () => {
     const filterInput = document.getElementById('filter-admin-tipo-mat');
     const filterTerm = filterInput ? filterInput.value.toLowerCase() : "";
 
-    const weekSelMat = document.getElementById('archivio-week-select')?.value || '';
+    // Preferisce il selettore dedicato materiali; fallback al selettore vendite
+    const weekSelMat = document.getElementById('archivio-mat-week-select')?.value
+        || document.getElementById('archivio-week-select')?.value
+        || getWeekYearKey(new Date());
     const gruppi = {};
     (venditeMateriali || []).forEach(m => {
         if (weekSelMat && m.settimanaEtichetta !== weekSelMat) return;
@@ -1582,7 +1594,13 @@ window.renderAdminMateriali = () => {
         gruppi[m.settimanaEtichetta].push(m);
     });
 
-    container.innerHTML = Object.keys(gruppi).sort().reverse().map(key => {
+    const keys = Object.keys(gruppi).sort().reverse();
+    if (!keys.length) {
+        container.innerHTML = '<p style="opacity:0.6;padding:16px;text-align:center;">Nessuna vendita materiali per questa settimana. Premi «Carica settimana» se non è quella corrente.</p>';
+        return;
+    }
+
+    container.innerHTML = keys.map(key => {
         const filtered = gruppi[key].filter(m => 
             (filterTerm === "" || (m.materiale || "").toLowerCase() === filterTerm) &&
             ((m.vampiro || "").toLowerCase().includes(searchTerm) || 
@@ -1747,7 +1765,6 @@ function popolaFiltroSettimane() {
         const range = getWeekRangeLabel(s);
         options += `<option value="${s}">${range} (${s})</option>`;
     });
-    options += `<option value="all">Totale Storico</option>`;
     filter.innerHTML = options;
     // Ripristina selezione se ancora valida, altrimenti corrente
     if (valCorrente && [...filter.options].some(o => o.value === valCorrente)) {
@@ -1763,7 +1780,7 @@ window.eseguiCalcolo = () => {
     if (!nomeInput) return vampireToast("Seleziona un vampiro per il calcolo.", "error");
 
     const resBox = document.getElementById('calc-result');
-    const weekKey = (periodo === 'current') ? getWeekYearKey(new Date()) : (periodo === 'all' ? null : periodo);
+    const weekKey = (periodo === 'current') ? getWeekYearKey(new Date()) : periodo;
 
     // Un solo passaggio: filtra + aggrega (niente reduce multipli)
     const filtratiCarbonio = [];
@@ -4919,19 +4936,26 @@ function _backupLabelWeek(k) {
 }
 
 window.setupArchivioWeekSelect = function() {
-    const sel = document.getElementById('archivio-week-select');
-    if (!sel) return;
     const sorted = _backupCollectWeekKeys();
     const current = (typeof getWeekYearKey === 'function') ? getWeekYearKey(new Date()) : sorted[0];
-    const prev = sel.value;
-    sel.innerHTML = sorted.map(k =>
-        `<option value="${k}">${_backupLabelWeek(k)}</option>`
-    ).join('');
-    sel.value = sorted.includes(prev) ? prev : current;
+    const fill = (selId) => {
+        const sel = document.getElementById(selId);
+        if (!sel) return;
+        const prev = sel.value;
+        sel.innerHTML = sorted.map(k =>
+            `<option value="${k}">${_backupLabelWeek(k)}</option>`
+        ).join('');
+        sel.value = sorted.includes(prev) ? prev : current;
+    };
+    fill('archivio-week-select');
+    fill('archivio-mat-week-select');
 };
 
 window.onArchivioWeekChange = function() {
     window.renderArchivioGestione?.();
+};
+
+window.onArchivioMatWeekChange = function() {
     window.renderAdminMateriali?.();
 };
 
@@ -4941,6 +4965,15 @@ window.loadArchivioWeekFromSelect = async function() {
     await window.loadStoricoWeek(week);
     window.renderArchivioGestione?.();
     window.renderAdminMateriali?.();
+    vampireToast('Settimana caricata.', 'success');
+};
+
+window.loadArchivioMatWeekFromSelect = async function() {
+    const week = document.getElementById('archivio-mat-week-select')?.value;
+    if (!week) return vampireToast('Seleziona una settimana.', 'error');
+    await window.loadStoricoWeek(week);
+    window.renderAdminMateriali?.();
+    window.renderArchivioGestione?.();
     vampireToast('Settimana caricata.', 'success');
 };
 
