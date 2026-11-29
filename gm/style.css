@@ -236,7 +236,12 @@ input,select,button,textarea{font-size:16px !important}
 .card-reietto:hover{border-color:rgba(251,146,60,0.75) !important;box-shadow:0 10px 30px rgba(0,0,0,0.9),inset 0 0 20px rgba(249,115,22,0.08) !important}
 .card-reietto h3{color:#fb923c !important}
 .status.reietto-status{background:rgba(249,115,22,0.14);color:#fb923c;border-color:#f97316;box-shadow:inset 5px 0 15px rgba(249,115,22,0.18);margin-bottom:8px}
-.card-rito,.card-uscita,.card-reietto{overflow:hidden !important;min-width:0 !important}
+
+.card-rituale-divino{border-color:rgba(251,191,36,0.55) !important;background:linear-gradient(135deg,rgba(55,40,10,0.9),rgba(10,10,10,0.92)) !important;box-shadow:0 8px 32px rgba(0,0,0,0.9),0 0 24px rgba(251,191,36,0.14) !important}
+.card-rituale-divino:hover{border-color:rgba(252,211,77,0.8) !important;box-shadow:0 10px 30px rgba(0,0,0,0.9),inset 0 0 20px rgba(251,191,36,0.1) !important}
+.card-rituale-divino h3{color:#fbbf24 !important}
+.status.rituale-divino-status{background:rgba(251,191,36,0.15);color:#fbbf24;border-color:#f59e0b;box-shadow:inset 5px 0 15px rgba(251,191,36,0.2);margin-bottom:8px}
+.card-rito,.card-uscita,.card-reietto,.card-rituale-divino{overflow:hidden !important;min-width:0 !important}
 .exit-badge-stack{display:flex;flex-direction:column;align-items:stretch;gap:5px;width:100%;max-width:100%;margin:4px 0 8px;min-width:0;box-sizing:border-box}
 .exit-type-badge.status,span.exit-type-badge{display:inline-block !important;width:fit-content !important;max-width:100% !important;box-sizing:border-box !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 8px !important;font-size:0.6rem !important;margin:0 !important;letter-spacing:0.5px !important;line-height:1.3 !important}
 .exit-meta-row{display:flex;flex-wrap:wrap;gap:4px;width:100%;max-width:100%;align-items:center;min-width:0}

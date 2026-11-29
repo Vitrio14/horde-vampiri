@@ -476,13 +476,14 @@ function formatNotesHtml(notes, opts) {
     return '<div class="notes-block notes-scroll" style="' + style + '">' + html + '</div>';
 }
 
-/** Tipo uscita: rito | uscita_ospitato | reietto | null */
+/** Tipo uscita: rito | uscita_ospitato | reietto | rituale_divino | null */
 function resolveExitType(p) {
     if (!p) return null;
     if (p.exitType) return p.exitType;
     if (p.ritoDellaCarne) return 'rito';
     if (p.uscitaOspitato) return 'uscita_ospitato';
     if (p.reietto) return 'reietto';
+    if (p.ritualeDivino) return 'rituale_divino';
     return null;
 }
 
@@ -491,6 +492,7 @@ function exitCardClass(exitType) {
     if (exitType === 'uscita_ospitato') return 'card card-uscita';
     if (exitType === 'reietto') return 'card card-reietto';
     if (exitType === 'rito') return 'card card-rito';
+    if (exitType === 'rituale_divino') return 'card card-rituale-divino';
     return 'card';
 }
 
@@ -634,7 +636,8 @@ function buildRitoFilterBarHtml() {
         { key: 'all', label: 'Tutti i tipi' },
         { key: 'rito', label: 'Rito della Carne' },
         { key: 'uscita_ospitato', label: 'Uscita Ospitato' },
-        { key: 'reietto', label: 'Reietto' }
+        { key: 'reietto', label: 'Reietto' },
+        { key: 'rituale_divino', label: 'Rituale Divino' }
     ];
     const chips = tipos.map(t => {
         const isActive = f.tipo === t.key;
@@ -2064,7 +2067,7 @@ function loadPlayers() {
                         const isExit = !!exitType;
                         const cardClass = isExit ? exitCardClass(exitType) : 'card';
                         let exitBadge = '';
-                        if (exitType === 'rito' || exitType === 'uscita_ospitato' || exitType === 'reietto') {
+                        if (exitType === 'rito' || exitType === 'uscita_ospitato' || exitType === 'reietto' || exitType === 'rituale_divino') {
                             const d = p.exitDate || p.ritoDate;
                             const dateLabel = d
                                 ? new Date(d).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -2081,6 +2084,9 @@ function loadPlayers() {
                                 reiettoLine = p.cacciaAperta
                                     ? '<div class="exit-reietto-mode exit-meta-caccia">🎯 Caccia aperta</div>'
                                     : '<div class="exit-reietto-mode exit-meta-solo">🌫️ Allontanato</div>';
+                            } else if (exitType === 'rituale_divino') {
+                                badgeClass = 'rituale-divino-status';
+                                badgeLabel = '✨ Rituale Divino';
                             }
                             exitBadge = `
                                 <div class="exit-badge-stack">
@@ -2402,6 +2408,10 @@ function openPlayerModal(playerId) {
                         label = 'Reietto';
                         color = '#f97316';
                         icon = '🩸';
+                    } else if (exitType === 'rituale_divino') {
+                        label = 'Rituale Divino';
+                        color = '#fbbf24';
+                        icon = '✨';
                     }
                     const d = player.exitDate || player.ritoDate;
                     const mem = player.memoriaCancellata
@@ -2431,13 +2441,17 @@ function openPlayerModal(playerId) {
                             <button type="button" id="btn-reg-reietto" class="swal2-styled" style="background:transparent;border:1px solid #f97316;color:#f97316;width:100%;padding:10px;cursor:pointer;font-weight:700;text-transform:uppercase;letter-spacing:1px;">
                                 🩸 Registra Reietto
                             </button>
+                            <button type="button" id="btn-reg-rituale-divino" class="swal2-styled" style="background:transparent;border:1px solid #fbbf24;color:#fbbf24;width:100%;padding:10px;cursor:pointer;font-weight:700;text-transform:uppercase;letter-spacing:1px;">
+                                ✨ Registra Rituale Divino
+                            </button>
                             <p style="font-size:12px;color:#9ca3af;margin:0;">Puoi aggiungere note e segnare la cancellazione memoria (RP). I dati restano salvati.</p>
                        </div>`;
                 }
 
                 const titleSuffix = exitType === 'rito' ? ' · Fuori dinastia'
                     : (exitType === 'uscita_ospitato' ? ' · Uscita ospitato'
-                    : (exitType === 'reietto' ? ' · Reietto' : ''));
+                    : (exitType === 'reietto' ? ' · Reietto'
+                    : (exitType === 'rituale_divino' ? ' · Rituale Divino' : '')));
 
                 const gradoVal = player.grado || '';
                 const gradoOptions = ['', 'Ekaton', 'Mentore', 'Adulta', 'Adulto', 'Neonata', 'Neonato', 'Ospite']
@@ -2516,6 +2530,13 @@ function openPlayerModal(playerId) {
                             btnReietto.addEventListener('click', () => {
                                 Swal.close();
                                 registerPlayerExit(playerId, player.name, 'reietto');
+                            });
+                        }
+                        const btnRitualeDivino = document.getElementById('btn-reg-rituale-divino');
+                        if (btnRitualeDivino) {
+                            btnRitualeDivino.addEventListener('click', () => {
+                                Swal.close();
+                                registerPlayerExit(playerId, player.name, 'rituale_divino');
                             });
                         }
                         const btnMove = document.getElementById('btn-move-from-modal');
@@ -2830,14 +2851,23 @@ function registerPlayerExit(playerId, playerName, type) {
     const isRito = type === 'rito';
     const isUscita = type === 'uscita_ospitato';
     const isReietto = type === 'reietto';
-    const title = isRito ? 'Rito della Carne' : (isUscita ? 'Uscita Ospitato' : 'Reietto');
-    const accent = isRito ? '#a78bfa' : (isUscita ? '#38bdf8' : '#f97316');
-    const confirmColor = isRito ? '#7c3aed' : (isUscita ? '#0284c7' : '#ea580c');
+    const isRitualeDivino = type === 'rituale_divino';
+    const title = isRito ? 'Rito della Carne'
+        : (isUscita ? 'Uscita Ospitato'
+        : (isReietto ? 'Reietto' : 'Rituale Divino'));
+    const accent = isRito ? '#a78bfa'
+        : (isUscita ? '#38bdf8'
+        : (isReietto ? '#f97316' : '#fbbf24'));
+    const confirmColor = isRito ? '#7c3aed'
+        : (isUscita ? '#0284c7'
+        : (isReietto ? '#ea580c' : '#d97706'));
     const desc = isRito
         ? "Segna l'uscita dalla <b>dinastia</b>."
         : (isUscita
             ? 'Segna la fine del periodo da <b>ospitato</b>.'
-            : "Segna il player come <b>reietto</b>: si è allontanato (caccia aperta oppure sparito da solo).");
+            : (isReietto
+                ? "Segna il player come <b>reietto</b>: si è allontanato (caccia aperta oppure sparito da solo)."
+                : "Segna il <b>Rituale Divino</b>: il player esce dalle cartelle Giocatori e resta in Uscite & Riti."));
 
     const cacciaBlock = isReietto ? `
             <label style="display:block;text-align:left;margin:14px 0 6px;color:#c5a059;font-size:13px;font-weight:600;">
@@ -2919,6 +2949,7 @@ function registerPlayerExit(playerId, playerName, type) {
                 ritoDellaCarne: isRito,
                 uscitaOspitato: isUscita,
                 reietto: isReietto,
+                ritualeDivino: isRitualeDivino,
                 ritoDate: isRito ? exitDate : null,
                 cacciaAperta: isReietto ? !!cacciaAperta : null,
                 previousFolderId: prevFolderId,
@@ -2965,6 +2996,7 @@ function undoPlayerExit(playerId, playerName) {
                 ritoDellaCarne: false,
                 uscitaOspitato: false,
                 reietto: false,
+                ritualeDivino: false,
                 cacciaAperta: null,
                 ritoDate: null,
                 folderId: restoreFolder,
@@ -2982,7 +3014,7 @@ function undoRitoDellaCarne(playerId, playerName) {
     undoPlayerExit(playerId, playerName);
 }
 
-/** Sezione dedicata: player con Rito della Carne, Uscita Ospitato o Reietto */
+/** Sezione dedicata: player con Rito della Carne, Uscita Ospitato, Reietto o Rituale Divino */
 function loadRitoPlayers() {
     const container = document.getElementById('rito-list');
     if (!container) return;
@@ -3021,7 +3053,7 @@ function loadRitoPlayers() {
             container.innerHTML = `
                 <p style="color:var(--text-dim);padding:16px;">
                     Nessuna uscita registrata.
-                    Da Giocatori → Apri player → «Rito della Carne», «Uscita Ospitato» o «Reietto».
+                    Da Giocatori → Apri player → «Rito della Carne», «Uscita Ospitato», «Reietto» o «Rituale Divino».
                 </p>`;
             return;
         }
@@ -3053,6 +3085,9 @@ function loadRitoPlayers() {
                 reiettoLine = p.cacciaAperta
                     ? '<div class="exit-reietto-mode exit-meta-caccia">🎯 Caccia aperta</div>'
                     : '<div class="exit-reietto-mode exit-meta-solo">🌫️ Allontanato</div>';
+            } else if (exitType === 'rituale_divino') {
+                badgeClass = 'rituale-divino-status';
+                badgeLabel = '✨ Rituale Divino';
             }
             const exitBadgesHtml = `
                 <div class="exit-badge-stack">
@@ -3117,7 +3152,7 @@ function loadRitoPlayers() {
 
 
 
-/** Archivia un'uscita (Rito / Uscita Ospitato / Reietto). Non elimina: resta in Archiviati. */
+/** Archivia un'uscita (Rito / Uscita Ospitato / Reietto / Rituale Divino). Non elimina: resta in Archiviati. */
 function archiveExit(playerId) {
     Swal.fire({
         title: 'Archiviare questa uscita?',
