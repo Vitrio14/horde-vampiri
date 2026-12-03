@@ -388,7 +388,8 @@ const listFilters = {
     rito: { text: '', tipo: 'all', archived: 'no' },
     tempi: { text: '', status: 'attivo', tipo: 'all' },
     abbraccio: { text: '', status: 'all' },
-    clan: ''
+    clan: '',
+    figli: ''
 };
 
 const SECTION_LIST_IDS = {
@@ -398,7 +399,8 @@ const SECTION_LIST_IDS = {
     rito: 'rito-list',
     tempi: 'tempi-list',
     abbraccio: 'abbraccio-list',
-    clan: 'clan-list'
+    clan: 'clan-list',
+    figli: 'figli-list'
 };
 
 /** Normalizza grado: Adulta/Adulto → Adulto, Neonata/Neonato → Neonato */
@@ -1041,6 +1043,9 @@ function ensureSectionData(id) {
             break;
         case 'players':
             if (typeof loadPlayers === 'function') loadPlayers();
+            break;
+        case 'figli':
+            if (typeof loadFigli === 'function') loadFigli();
             break;
         case 'rito':
             if (typeof loadRitoPlayers === 'function') loadRitoPlayers();
@@ -1869,6 +1874,246 @@ function showPlayerChildren(parentId, parentName) {
 }
 
 /** Options multi-select genitori (esclude selfId) — legacy <select> */
+/* ========== SEZIONE FIGLI (genitori con figli attivi) ========== */
+let currentFigliParentId = null;
+
+/** Costruisce mappa parentId -> lista figli da tutti i players in cache */
+function buildChildrenByParentMap(playersList) {
+    const map = {};
+    (playersList || []).forEach(function (ch) {
+        getParentIds(ch).forEach(function (pid) {
+            if (!map[pid]) map[pid] = [];
+            map[pid].push(ch);
+        });
+    });
+    return map;
+}
+
+function openFigliList() {
+    currentFigliParentId = null;
+    renderFigliFromCache();
+}
+
+function openFigliDetail(parentId) {
+    currentFigliParentId = parentId || null;
+    renderFigliFromCache();
+}
+
+function loadFigli() {
+    ensureCollectionListener('players', renderFigliFromCache);
+    if (FS.data.players && FS.data.players.docs) {
+        renderFigliFromCache();
+    } else {
+        const container = document.getElementById('figli-list');
+        if (container && !container.dataset.fsLoading) {
+            container.dataset.fsLoading = '1';
+            container.innerHTML = '<p style="grid-column:1/-1;color:var(--text-dim);padding:12px;">Caricamento genealogia…</p>';
+        }
+    }
+}
+
+function renderFigliFromCache() {
+    const container = document.getElementById('figli-list');
+    if (!container) return;
+    const allPlayers = getCachedPlayers();
+    const childrenByParent = buildChildrenByParentMap(allPlayers);
+    const playersMap = getCachedPlayersMap();
+
+    if (currentFigliParentId) {
+        const parent = playersMap[currentFigliParentId] || allPlayers.find(function (p) { return p.id === currentFigliParentId; });
+        const children = childrenByParent[currentFigliParentId] || [];
+        renderFigliDetail(container, parent || { id: currentFigliParentId, name: '—' }, children, playersMap);
+        return;
+    }
+    renderFigliList(container, allPlayers, childrenByParent, playersMap);
+}
+
+function renderFigliList(container, allPlayers, childrenByParent, playersMap) {
+    delete container.dataset.fsLoading;
+    container.innerHTML = '';
+    container.innerHTML += buildSearchBarHtml('figli', 'Cerca genitore per nome, grado o note...');
+
+    // Solo genitori con almeno un figlio ATTIVO
+    const parentsWithActive = [];
+    Object.keys(childrenByParent).forEach(function (pid) {
+        const kids = childrenByParent[pid] || [];
+        const split = splitActivePastChildren(kids);
+        if (!split.active.length) return;
+        const parent = playersMap[pid] || allPlayers.find(function (p) { return p.id === pid; });
+        // Se il genitore non esiste più in cache, mostra comunque una card minimale
+        parentsWithActive.push({
+            id: pid,
+            parent: parent || { id: pid, name: '(player eliminato)' },
+            active: split.active,
+            past: split.past
+        });
+    });
+
+    parentsWithActive.sort(function (a, b) {
+        return cmpAlpha(a.parent.name || a.id, b.parent.name || b.id);
+    });
+
+    if (!parentsWithActive.length) {
+        container.innerHTML += '<p style="grid-column:1/-1;color:var(--text-dim);padding:16px;">Nessun genitore con figli attivi. I collegamenti si impostano in Giocatori (campo Genitori) o dall’Abbraccio.</p>';
+        applyListFilter('figli');
+        return;
+    }
+
+    parentsWithActive.forEach(function (entry) {
+        const p = entry.parent;
+        const exitType = resolveExitType(p);
+        const cardClass = exitCardClass(exitType) + ' card-figli-parent';
+        let gradoBadge = '';
+        if (p.grado) {
+            const gKey = String(p.grado).toLowerCase();
+            gradoBadge = '<div class="status grado-status grado-' + escapeAttr(gKey) + '">' + escapeAttr(p.grado) + '</div>';
+        }
+        let exitBadge = '';
+        if (exitType === 'rito') exitBadge = '<div class="status rito-status">Rito della Carne</div>';
+        else if (exitType === 'uscita_ospitato') exitBadge = '<div class="status uscita-status">Uscita Ospitato</div>';
+        else if (exitType === 'reietto') exitBadge = '<div class="status reietto-status">Reietto</div>';
+        else if (exitType === 'rituale_divino') exitBadge = '<div class="status rituale-divino-status">Rituale Divino</div>';
+
+        const activeNames = entry.active.map(function (c) { return c.name || ''; }).join(' ');
+        const filterText = [p.name, p.grado, p.notes, p.razza, activeNames, 'figli'].filter(Boolean).join(' ');
+
+        const activeCount = entry.active.length;
+        const pastCount = entry.past.length;
+        let countsHtml = '<p class="figli-count-line"><i class="fa-solid fa-baby"></i> <b>' + activeCount + '</b> figl' + (activeCount === 1 ? 'o attivo' : 'i attivi');
+        if (pastCount) countsHtml += ' · <span style="color:#9ca3af;">' + pastCount + ' passat' + (pastCount === 1 ? 'o' : 'i') + '</span>';
+        countsHtml += '</p>';
+
+        const previewKids = entry.active.slice(0, 4).map(function (c) {
+            const g = c.grado ? ' <span style="color:#9ca3af;font-size:0.75rem;">(' + escapeAttr(c.grado) + ')</span>' : '';
+            return '<span class="figli-preview-chip">' + escapeAttr(c.name || '—') + g + '</span>';
+        }).join('');
+        const more = entry.active.length > 4 ? '<span class="figli-preview-chip more">+' + (entry.active.length - 4) + '</span>' : '';
+
+        container.innerHTML +=
+            '<div class="' + cardClass + '" data-filter-text="' + escapeAttr(filterText) + '" onclick="openFigliDetail(\'' + p.id + '\')">' +
+            '<h3>' + escapeAttr(p.name || '—') + '</h3>' +
+            gradoBadge + exitBadge + countsHtml +
+            '<div class="figli-preview-row">' + previewKids + more + '</div>' +
+            '<div class="action-buttons action-buttons-icons" onclick="event.stopPropagation()">' +
+            '<button class="btn-icon-only" onclick="openFigliDetail(\'' + p.id + '\')" title="Vedi figli"><i class="fa-solid fa-folder-open"></i></button>' +
+            '<button class="edit-btn" onclick="showPlayerChildren(\'' + p.id + '\', \'' + String(p.name || '').replace(/\\\\/g, '\\\\\\\\').replace(/\'/g, "\\\\'") + '\')">Lista popup</button>' +
+            '</div></div>';
+    });
+
+    applyListFilter('figli');
+}
+
+function renderFigliDetail(container, parent, children, playersMap) {
+    delete container.dataset.fsLoading;
+    const split = splitActivePastChildren(children);
+    const exitType = resolveExitType(parent);
+    let gradoBadge = '';
+    if (parent.grado) {
+        const gKey = String(parent.grado).toLowerCase();
+        gradoBadge = '<div class="status grado-status grado-' + escapeAttr(gKey) + '">' + escapeAttr(parent.grado) + '</div>';
+    }
+    let exitBadge = '';
+    if (exitType === 'rito') exitBadge = '<div class="status rito-status">Rito della Carne</div>';
+    else if (exitType === 'uscita_ospitato') exitBadge = '<div class="status uscita-status">Uscita Ospitato</div>';
+    else if (exitType === 'reietto') exitBadge = '<div class="status reietto-status">Reietto</div>';
+    else if (exitType === 'rituale_divino') exitBadge = '<div class="status rituale-divino-status">Rituale Divino</div>';
+
+    let notesBlock = '';
+    if (parent.notes) {
+        notesBlock =
+            '<div class="card" style="grid-column:1/-1;border-left:3px solid #34d399;">' +
+            '<h3 style="color:#34d399;font-size:0.9rem;">Note del genitore</h3>' +
+            formatNotesHtml(parent.notes, { maxHeight: 180 }) + '</div>';
+    }
+
+    container.innerHTML =
+        '<div class="figli-detail-header"><div>' +
+        '<button type="button" class="btn-figli-back" onclick="openFigliList()" title="Torna all\'elenco genitori">' +
+        '<i class="fa-solid fa-arrow-left"></i> <span>Torna all\'elenco genitori</span></button>' +
+        '<h2>' + escapeAttr(parent.name || 'Genitore') + '</h2>' +
+        '<div class="figli-detail-meta">' + gradoBadge + exitBadge +
+        '<span class="figli-count-line" style="margin:0;align-self:center;"><i class="fa-solid fa-baby"></i> ' +
+        split.active.length + ' attivi' + (split.past.length ? ' · ' + split.past.length + ' passati' : '') +
+        '</span></div></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button class="edit-btn" onclick="showPlayerChildren(\'' + parent.id + '\', \'' + String(parent.name || '').replace(/\\\\/g, '\\\\\\\\').replace(/\'/g, "\\\\'") + '\')">Popup lista</button>' +
+        '</div></div>' + notesBlock;
+
+    function childCard(c, isPast) {
+        const cExit = resolveExitType(c);
+        let cardExtra = isPast ? ' card-figli-child card-figli-child-past' : ' card-figli-child';
+        if (cExit === 'rito') cardExtra += ' card-rito';
+        else if (cExit === 'uscita_ospitato') cardExtra += ' card-uscita';
+        else if (cExit === 'reietto') cardExtra += ' card-reietto';
+        else if (cExit === 'rituale_divino') cardExtra += ' card-rituale-divino';
+
+        let gradoLine = c.grado
+            ? '<div class="status grado-status grado-' + escapeAttr(String(c.grado).toLowerCase()) + '">' + escapeAttr(c.grado) + '</div>'
+            : '';
+        let exitLine = '';
+        if (cExit === 'rito') exitLine = '<div class="status rito-status">Rito della Carne</div>';
+        else if (cExit === 'uscita_ospitato') exitLine = '<div class="status uscita-status">Uscita Ospitato</div>';
+        else if (cExit === 'reietto') exitLine = '<div class="status reietto-status">Reietto</div>';
+        else if (cExit === 'rituale_divino') exitLine = '<div class="status rituale-divino-status">Rituale Divino</div>';
+
+        let razzaLine = c.razza
+            ? '<div class="status razza-status razza-' + escapeAttr(String(c.razza).toLowerCase()) + '">' + escapeAttr(c.razza) + '</div>'
+            : '';
+
+        // Altri genitori (co-genitori)
+        const otherParents = getParentIds(c).filter(function (id) { return id !== parent.id; });
+        let coParentLine = '';
+        if (otherParents.length) {
+            const names = otherParents.map(function (id) {
+                const op = playersMap[id];
+                return op ? (op.name || id) : id;
+            });
+            coParentLine = '<p style="font-size:0.8rem;color:#c4b5fd;margin:4px 0 8px;"><b>Altro genitore:</b> ' + escapeAttr(names.join(', ')) + '</p>';
+        }
+
+        const notesPrev = c.notes
+            ? formatNotesHtml(c.notes, { preview: true, previewLen: 120, maxHeight: 72 })
+            : '';
+
+        const pastTag = isPast
+            ? '<p style="font-size:0.75rem;color:#9ca3af;margin:0 0 6px;">Figlio passato (non conta più tra gli attivi)</p>'
+            : '<p style="font-size:0.75rem;color:#34d399;margin:0 0 6px;">Figlio attivo</p>';
+
+        return (
+            '<div class="card' + cardExtra + '">' +
+            '<h3>' + escapeAttr(c.name || '—') + '</h3>' +
+            pastTag + gradoLine + razzaLine + exitLine + coParentLine + notesPrev +
+            '</div>'
+        );
+    }
+
+    if (!split.active.length && !split.past.length) {
+        container.innerHTML += '<p style="grid-column:1/-1;color:var(--text-dim);padding:12px;">Nessun figlio collegato a questo player.</p>';
+        return;
+    }
+
+    if (split.active.length) {
+        container.innerHTML +=
+            '<div class="figli-group-header" data-figli-group="attivi">' +
+            '<h3 class="figli-group-title"><i class="fa-solid fa-baby"></i> Figli attivi <span class="figli-group-count">' + split.active.length + '</span></h3>' +
+            '</div>';
+        sortAlpha(split.active, 'name').forEach(function (c) {
+            container.innerHTML += childCard(c, false);
+        });
+    }
+    if (split.past.length) {
+        container.innerHTML +=
+            '<div class="figli-group-header" data-figli-group="passati">' +
+            '<h3 class="figli-group-title"><i class="fa-solid fa-scroll"></i> Figli passati <span class="figli-group-count">' + split.past.length + '</span></h3>' +
+            '<p style="margin:4px 0 0;font-size:0.75rem;color:#9ca3af;">Rito / Reietto / Uscita — restano in archivio genealogico</p>' +
+            '</div>';
+        sortAlpha(split.past, 'name').forEach(function (c) {
+            container.innerHTML += childCard(c, true);
+        });
+    }
+}
+
+
 function buildParentSelectOptions(allPlayers, selectedIds, selfId) {
     const sel = new Set((selectedIds || []).map(String));
     const list = (allPlayers || []).filter(p => p.id !== selfId);

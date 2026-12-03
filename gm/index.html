@@ -242,6 +242,7 @@
 
         <button onclick="showSection('quests')">Quest</button>
         <button onclick="showSection('players')">Giocatori</button>
+        <button onclick="showSection('figli')">Figli</button>
         <button onclick="showSection('tempi')">Tempi</button>
         <button onclick="showSection('rito')">Uscite & Riti</button>
         <button onclick="showSection('abbraccio')">Abbraccio</button>
@@ -282,6 +283,21 @@
             </div>
 
             <div id="players-list" class="grid grid-compact"></div>
+
+        </section>
+
+        <section id="figli" class="panel">
+
+            <div class="topbar">
+                <h1>Figli</h1>
+            </div>
+
+            <p style="color:var(--text-dim);font-size:0.85rem;margin:-10px 0 18px;">
+                Elenco dei <b>genitori con figli attivi</b> (ancora in Giocatori, non usciti con Rito / Reietto / Uscita).
+                Clicca su una card per vedere i figli di quella persona. I figli passati restano visibili nel dettaglio genealogico.
+            </p>
+
+            <div id="figli-list" class="grid grid-compact"></div>
 
         </section>
 

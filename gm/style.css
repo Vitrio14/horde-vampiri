@@ -629,3 +629,145 @@ button.status.clan-badge:hover{background:rgba(139,92,246,0.35)!important;color:
     border-color: #0ea5e9;
     box-shadow: inset 5px 0 15px rgba(14, 165, 233, 0.18);
 }
+
+
+/* ========== FIGLI (genealogia) ========== */
+.card-figli-parent {
+    border-color: rgba(52, 211, 153, 0.4) !important;
+    background: linear-gradient(135deg, rgba(15, 40, 30, 0.88), rgba(10, 10, 10, 0.92)) !important;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.9), 0 0 22px rgba(52, 211, 153, 0.1) !important;
+    cursor: pointer;
+}
+.card-figli-parent:hover {
+    border-color: rgba(110, 231, 183, 0.7) !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.9), inset 0 0 20px rgba(52, 211, 153, 0.08) !important;
+}
+.card-figli-parent h3 { color: #6ee7b7 !important; }
+.figli-count-line {
+    font-size: 0.82rem;
+    color: var(--text-dim);
+    margin: 4px 0 8px;
+}
+.figli-count-line i { color: #34d399; margin-right: 4px; }
+.figli-preview-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 4px 0 10px;
+}
+.figli-preview-chip {
+    display: inline-block;
+    padding: 3px 8px;
+    font-size: 0.72rem;
+    border-radius: 100px;
+    background: rgba(52, 211, 153, 0.12);
+    border: 1px solid rgba(52, 211, 153, 0.3);
+    color: #6ee7b7;
+}
+.figli-preview-chip.more {
+    background: rgba(156, 163, 175, 0.1);
+    border-color: rgba(156, 163, 175, 0.3);
+    color: #9ca3af;
+}
+.figli-detail-header {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+    padding: 16px 18px;
+    background: rgba(12, 10, 10, 0.45);
+    border: 1px solid var(--glass-border);
+    border-left: 4px solid #34d399;
+    border-radius: 0 12px 0 12px;
+}
+.figli-detail-header h2 {
+    margin: 0;
+    color: #6ee7b7;
+    font-size: 1.15rem;
+}
+.figli-detail-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    align-items: center;
+}
+.btn-figli-back {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px !important;
+    width: auto !important;
+    min-width: 180px !important;
+    max-width: 100% !important;
+    flex: 0 0 auto !important;
+    padding: 12px 18px !important;
+    margin: 0 0 14px 0 !important;
+    font-size: 0.8rem !important;
+    letter-spacing: 1px !important;
+    white-space: nowrap !important;
+    border: 1px solid rgba(52, 211, 153, 0.55) !important;
+    color: #6ee7b7 !important;
+    background: rgba(16, 185, 129, 0.12) !important;
+}
+.btn-figli-back::before {
+    background: linear-gradient(90deg, #047857, #34d399) !important;
+}
+.btn-figli-back:hover {
+    color: #fff !important;
+    border-color: #6ee7b7 !important;
+    box-shadow: 0 0 14px rgba(52, 211, 153, 0.35) !important;
+    transform: translateY(-1px) !important;
+}
+.card-figli-child {
+    border-color: rgba(52, 211, 153, 0.3) !important;
+}
+.card-figli-child-past {
+    border-color: rgba(107, 114, 128, 0.4) !important;
+    opacity: 0.9;
+}
+.card-figli-child-past h3 { color: #9ca3af !important; }
+.figli-group-header {
+    grid-column: 1 / -1;
+    margin: 8px 0 4px;
+    padding: 10px 14px;
+    background: rgba(12, 10, 10, 0.4);
+    border: 1px solid var(--glass-border);
+    border-left: 4px solid #34d399;
+    border-radius: 0 10px 0 10px;
+}
+.figli-group-header[data-figli-group="passati"] {
+    border-left-color: #6b7280;
+}
+.figli-group-title {
+    font-family: 'Cinzel', serif;
+    color: var(--gold-accent);
+    font-size: 0.95rem;
+    letter-spacing: 1px;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.figli-group-title i { color: #34d399; }
+.figli-group-header[data-figli-group="passati"] .figli-group-title i { color: #9ca3af; }
+.figli-group-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 7px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    font-family: 'Quicksand', sans-serif;
+    letter-spacing: 0;
+    border-radius: 100px;
+    background: rgba(197, 160, 89, 0.15);
+    border: 1px solid rgba(197, 160, 89, 0.35);
+    color: var(--gold-accent);
+}
