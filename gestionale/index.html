@@ -325,6 +325,7 @@
     <a href="../" class="nav-link" title="Torna al Portale">Home</a>
     <div class="nav-link" onclick="window.showSection('albero')">Albero</div>
         <div class="nav-link" onclick="window.showSection('razze')">Famiglie</div>
+    <div class="nav-link" onclick="window.showSection('clan')">Clan</div>
     <div class="nav-link active" onclick="window.showSection('generale')">Generale</div>
     <div class="nav-link" onclick="window.showSection('vendite')">Vendite</div>
     <div class="nav-link" onclick="window.showSection('materiali')">Vendita Materiali</div>
@@ -737,6 +738,24 @@
             </div>
         </section>
 
+
+        <section id="clan" class="section">
+            <div class="vamp-card">
+                <h2 style="text-align:center; margin-bottom:8px;">⚔️ Clan della Dinastia</h2>
+                <p style="font-size:0.72rem; color:var(--text-dim); text-align:center; margin-bottom:18px;">
+                    Elenco clan · descrizione · membri (gestionale + nomi esterni) · foto circolare
+                </p>
+                <div class="search-box" style="max-width:420px; margin:0 auto 18px;">
+                    <input type="text" id="clan-search" placeholder="Cerca clan, descrizione o membro..." oninput="window.renderClanSezione()">
+                </div>
+                <div class="clan-carousel" id="clan-carousel">
+                    <button type="button" class="clan-nav-btn clan-nav-prev" id="clan-nav-prev" onclick="window.scrollClanCarousel(-1)" aria-label="Clan precedente" title="Precedente">‹</button>
+                    <div id="clan-grid" class="clan-grid"></div>
+                    <button type="button" class="clan-nav-btn clan-nav-next" id="clan-nav-next" onclick="window.scrollClanCarousel(1)" aria-label="Clan successivo" title="Successivo">›</button>
+                </div>
+            </div>
+        </section>
+
 <section id="gestione" class="section">
             <div id="login-container-gestione" style="display: flex; justify-content: center; align-items: center; min-height: 70vh;">
                 <div id="login-gestione" class="vamp-card" style="max-width: 400px; width: 100%; text-align: center; background: rgba(10, 8, 8, 0.45); border-color: var(--gold-accent);">
@@ -796,6 +815,10 @@
 <div class="admin-menu-card" data-admin-view="razze" onclick="window.apriAdminView('razze')">
                         <h3>🩸 Famiglie</h3>
                         <p>Crea famiglie, immagini e assegna i membri</p>
+                    </div>
+                    <div class="admin-menu-card" data-admin-view="clan" onclick="window.apriAdminView('clan')">
+                        <h3>⚔️ Clan</h3>
+                        <p>Crea clan, foto circolari e elenco membri (gestionale + manuali)</p>
                     </div>
 <div class="admin-menu-card" data-admin-view="permessi-gestione" onclick="window.apriAdminView('permessi-gestione')">
                         <h3>🔑 Permessi Gestione</h3>
@@ -857,6 +880,7 @@
                                         <label class="perm-label"><input type="checkbox" class="perm-check" value="calcolo"> Calcolo</label>
                                         <label class="perm-label"><input type="checkbox" class="perm-check" value="inventario" checked> Inventario</label>
                                         <label class="perm-label"><input type="checkbox" class="perm-check" value="razze" checked> Famiglie</label>
+                                        <label class="perm-label"><input type="checkbox" class="perm-check" value="clan" checked> Clan</label>
                                     </div>
                                 </div>
                                 <div class="permessi-group">
@@ -1416,7 +1440,106 @@
                 </div>
 
 
-                <div id="admin-view-richieste-membri" class="admin-sub-view" style="display: none;">
+                
+                <div id="admin-view-clan" class="admin-sub-view" style="display: none;">
+                    <button class="btn-indietro" onclick="window.tornaAdminMenu()">🔙 Torna alla Dashboard</button>
+                    <div class="vamp-card">
+                        <h2>⚔️ Gestione Clan</h2>
+                        <p style="font-size:0.75rem; color:var(--text-dim); margin-bottom:16px; line-height:1.5;">
+                            Crea e modifica i <strong style="color:var(--gold-accent);">clan</strong> (nome, descrizione, foto circolare).
+                            Aggiungi membri scegliendoli dal <strong style="color:var(--gold-accent);">gestionale</strong> oppure inserendo
+                            <strong style="color:var(--gold-accent);">nomi a mano</strong> (personaggi esterni). Compariranno nella tab Clan.
+                        </p>
+
+                        <h3 style="font-size:0.85rem; color:var(--gold-accent); margin-bottom:14px;">Nuovo / Modifica clan</h3>
+                        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom:12px;">
+                            <div class="form-group" style="margin:0;">
+                                <label>Nome clan</label>
+                                <input type="text" id="adm-clan-nome" placeholder="es. Clan Drakòvič…">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>Ordine (lista)</label>
+                                <input type="number" id="adm-clan-ordine" value="0" min="0" step="1">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>Tipo clan</label>
+                            <div style="display:flex; flex-wrap:wrap; gap:18px; align-items:center; padding:10px 12px; background:rgba(0,0,0,0.25); border:1px solid rgba(197,160,89,0.25); border-radius:8px;">
+                                <label class="perm-label" style="margin:0;">
+                                    <input type="radio" name="adm-clan-tipo" id="adm-clan-tipo-vampiri" value="vampiri" checked>
+                                    Solo Vampiri
+                                </label>
+                                <label class="perm-label" style="margin:0;">
+                                    <input type="radio" name="adm-clan-tipo" id="adm-clan-tipo-misto" value="misto">
+                                    Clan misto
+                                </label>
+                            </div>
+                            <span class="field-hint" style="display:block;margin-top:6px;">Apparirà sulla card nella tab Clan.</span>
+                        </div>
+                        <div class="form-group">
+                            <label>Immagine (URL) — mostrata circolare</label>
+                            <input type="url" id="adm-clan-immagine" placeholder="https://...">
+                        </div>
+                        <div class="form-group">
+                            <label>Descrizione</label>
+                            <textarea id="adm-clan-descrizione" rows="3" placeholder="Descrizione del clan…" style="width:100%; padding:14px 20px; background:rgba(10,8,8,0.4); border:1px solid rgba(255,255,255,0.1); color:#fff; font-family:inherit; font-size:0.9rem; resize:vertical; min-height:70px;"></textarea>
+                        </div>
+
+                        <h3 style="font-size:0.85rem; color:var(--gold-accent); margin:8px 0 12px;">Membri del clan</h3>
+                        <div style="display:grid; grid-template-columns: 1.4fr 1fr auto; gap:10px; align-items:end; margin-bottom:12px;">
+                            <div class="form-group" style="margin:0;">
+                                <label>Dal gestionale</label>
+                                <select id="adm-clan-membro-select">
+                                    <option value="">— Seleziona membro gestionale —</option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>Grado (libero)</label>
+                                <input type="text" id="adm-clan-membro-grado-sys" placeholder="Scrivi il grado che vuoi" onkeydown="if(event.key==='Enter'){event.preventDefault();window.aggiungiMembroClanDaSelect();}">
+                            </div>
+                            <button type="button" onclick="window.aggiungiMembroClanDaSelect()" style="width:auto; padding:12px 16px;">+ Aggiungi</button>
+                        </div>
+                        <p style="font-size:0.68rem;color:var(--text-dim);margin:-4px 0 12px;">Il grado lo imposti tu (testo libero). Non usa Adulto/Mentore del profilo membro.</p>
+                        <div style="display:grid; grid-template-columns: 1.2fr 1fr 0.8fr auto; gap:10px; align-items:end; margin-bottom:14px;">
+                            <div class="form-group" style="margin:0;">
+                                <label>Nome manuale (non in lista)</label>
+                                <input type="text" id="adm-clan-membro-manuale" placeholder="Nome personaggio" onkeydown="if(event.key==='Enter'){event.preventDefault();window.aggiungiMembroClanManuale();}">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>Razza / Famiglia</label>
+                                <input type="text" id="adm-clan-membro-razza" placeholder="es. Vampiro, Lycan…" onkeydown="if(event.key==='Enter'){event.preventDefault();window.aggiungiMembroClanManuale();}">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>Grado (opz.)</label>
+                                <input type="text" id="adm-clan-membro-grado-manuale" placeholder="es. Neonato" onkeydown="if(event.key==='Enter'){event.preventDefault();window.aggiungiMembroClanManuale();}">
+                            </div>
+                            <button type="button" onclick="window.aggiungiMembroClanManuale()" style="width:auto; padding:12px 16px;">+ Manuale</button>
+                        </div>
+                        <p style="font-size:0.68rem;color:var(--text-dim);margin:-6px 0 14px;line-height:1.4;">
+                            <strong style="color:var(--gold-accent);">Razza</strong> solo per nomi manuali (obbligatoria).
+                            Il <strong style="color:var(--gold-accent);">grado</strong> è sempre testo libero (anche per chi viene dal gestionale).
+                        </p>
+                        <div id="adm-clan-membri-list" style="background:rgba(0,0,0,0.25);border:1px solid rgba(197,160,89,0.2);border-radius:8px;padding:10px;margin-bottom:18px;max-height:200px;overflow-y:auto;">
+                            <p style="opacity:0.5;font-size:0.75rem;margin:0;">Nessun membro aggiunto.</p>
+                        </div>
+
+                        <input type="hidden" id="adm-clan-edit-id" value="">
+                        <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:24px;">
+                            <button type="button" onclick="window.salvaClan()" style="width:auto; padding:14px 25px;">Salva clan</button>
+                            <button type="button" onclick="window.resetFormClan()" style="width:auto; padding:14px 25px; border-color:#555; color:#888;">Annulla / Nuovo</button>
+                        </div>
+
+                        <h3 style="font-size:0.85rem; color:var(--gold-accent); margin-bottom:10px;">Clan esistenti</h3>
+                        <div class="scroll-container" style="max-height:320px;">
+                            <table style="font-size:0.75rem;">
+                                <thead><tr><th>Img</th><th>Nome</th><th>Tipo</th><th>Membri</th><th>Ordine</th><th>Azioni</th></tr></thead>
+                                <tbody id="adm-clan-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+<div id="admin-view-richieste-membri" class="admin-sub-view" style="display: none;">
                     <button class="btn-indietro" onclick="window.tornaAdminMenu()">🔙 Torna alla Dashboard</button>
                     <div class="vamp-card">
                         <h2>📩 Richieste di Accesso</h2>
@@ -1485,6 +1608,7 @@
                                     <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="materiali"> Tipi Materiale</label>
                                     <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="albero"> Albero Genealogico</label>
                                     <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="razze"> Famiglie</label>
+                                    <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="clan"> Clan</label>
                                 </div>
                             </div>
                         </div>
@@ -1537,6 +1661,7 @@
                                     <option value="tipi_materiale">Tipi Materiale</option>
                                     <option value="albero_genealogico">Albero Genealogico</option>
                                     <option value="razze">Famiglie</option>
+                                    <option value="clan">Clan</option>
                                     <option value="richieste_membri">Richieste Membri</option>
                                     <option value="item_images">Immagini Inventario</option>
                                 </select>
@@ -1645,6 +1770,9 @@
             }
             if (viewId === 'razze') {
                 if (typeof window.renderAdminRazze === 'function') window.renderAdminRazze();
+            }
+            if (viewId === 'clan') {
+                if (typeof window.renderAdminClan === 'function') window.renderAdminClan();
             }
         };
 

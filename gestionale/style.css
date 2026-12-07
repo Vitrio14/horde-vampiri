@@ -1494,3 +1494,277 @@ footer:hover strong { color: var(--blood-red); }
         font-size: 0.7rem !important;
     }
 }
+
+
+/* ===== CLAN ===== */
+.clan-carousel {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    width: 100%;
+}
+.clan-nav-btn {
+    flex: 0 0 auto;
+    align-self: center;
+    width: 44px !important;
+    min-width: 44px !important;
+    height: 44px;
+    padding: 0 !important;
+    margin: 0 4px;
+    border-radius: 50% !important;
+    border: 1px solid rgba(197, 160, 89, 0.55) !important;
+    background: rgba(12, 10, 10, 0.85) !important;
+    color: var(--gold-accent) !important;
+    font-size: 1.6rem !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    letter-spacing: 0 !important;
+    cursor: pointer;
+    z-index: 2;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    transition: transform 0.2s, border-color 0.2s, opacity 0.2s, background 0.2s;
+}
+.clan-nav-btn::before { display: none !important; }
+.clan-nav-btn:hover:not(:disabled) {
+    transform: scale(1.08);
+    border-color: var(--gold-accent) !important;
+    background: rgba(139, 0, 0, 0.55) !important;
+    color: #fff !important;
+}
+.clan-nav-btn:disabled {
+    opacity: 0.25;
+    cursor: default;
+    pointer-events: none;
+}
+.clan-grid {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 14px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-behavior: smooth;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 8px 4px 16px;
+    scrollbar-width: thin;
+}
+.clan-grid::-webkit-scrollbar {
+    height: 6px;
+}
+.clan-grid::-webkit-scrollbar-thumb {
+    background: rgba(197, 160, 89, 0.35);
+    border-radius: 4px;
+}
+.clan-card {
+    background: rgba(12, 10, 10, 0.55);
+    border: 1px solid rgba(197, 160, 89, 0.22);
+    border-radius: 0 14px 0 14px;
+    overflow: hidden;
+    transition: border-color 0.25s, transform 0.25s, box-shadow 0.25s;
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    width: min(280px, 78vw);
+    max-width: 300px;
+    min-width: 240px;
+    scroll-snap-align: start;
+}
+.clan-card:hover {
+    border-color: var(--gold-accent);
+    transform: translateY(-3px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+}
+.clan-card-media {
+    width: 140px;
+    height: 140px;
+    max-width: 100%;
+    margin: 18px auto 0;
+    background: rgba(0,0,0,0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 2px solid rgba(197, 160, 89, 0.4);
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 0 18px rgba(139, 0, 0, 0.25);
+}
+.clan-card-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    display: block;
+    border-radius: 50%;
+}
+.clan-img-empty {
+    font-size: 2.4rem;
+    opacity: 0.35;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.clan-card-body {
+    padding: 14px 16px 16px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.clan-card-nome {
+    font-family: 'Cinzel', serif;
+    font-size: 1rem;
+    color: var(--gold-accent);
+    letter-spacing: 1px;
+    margin: 0;
+    border: none;
+    padding: 0;
+    text-align: center;
+}
+.clan-card-desc-label {
+    font-size: 0.58rem;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--gold-dim);
+    margin: 2px 0 0;
+}
+.clan-card-desc {
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    line-height: 1.45;
+    margin: 0;
+    min-height: 2.2em;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.clan-card-membri {
+    margin-top: auto;
+    border-top: 1px dashed rgba(197,160,89,0.25);
+    padding-top: 10px;
+}
+.clan-membri-title {
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--gold-dim);
+    margin-bottom: 6px;
+}
+.clan-membri-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 140px;
+    overflow-y: auto;
+}
+.clan-membri-list li {
+    font-size: 0.78rem;
+    padding: 4px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+.clan-membro-grado {
+    font-size: 0.62rem;
+    color: var(--gold-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+.clan-membro-badge {
+    font-size: 0.58rem;
+    color: var(--success-green);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+.clan-membro-badge.clan-membro-ext {
+    color: #f59e0b;
+}
+.clan-membro-empty {
+    opacity: 0.45;
+    font-style: italic;
+}
+.clan-empty {
+    text-align: center;
+    opacity: 0.5;
+    padding: 36px 16px;
+    width: 100%;
+    flex: 1 1 auto;
+}
+.container:has(#clan.active) {
+    max-width: min(1520px, 98vw);
+}
+#clan .vamp-card {
+    padding: 1.4rem 1rem 1.6rem !important;
+}
+@media (max-width: 600px) {
+    .clan-nav-btn {
+        width: 36px !important;
+        min-width: 36px !important;
+        height: 36px;
+        font-size: 1.35rem !important;
+        margin: 0 2px;
+    }
+    .clan-card {
+        width: min(260px, 82vw);
+        min-width: 220px;
+    }
+    .clan-card-media {
+        width: 120px;
+        height: 120px;
+    }
+}
+
+.clan-membro-meta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+    justify-content: flex-end;
+}
+.clan-membro-razza {
+    font-size: 0.58rem;
+    color: #c084fc;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    border: 1px solid rgba(192, 132, 252, 0.35);
+    padding: 1px 6px;
+    border-radius: 999px;
+}
+.clan-membro-grado {
+    border: 1px solid rgba(197, 160, 89, 0.3);
+    padding: 1px 6px;
+    border-radius: 999px;
+}
+
+
+
+.clan-card-tipo {
+    display: inline-block;
+    align-self: center;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin: 0 auto;
+}
+.clan-tipo-vampiri {
+    color: var(--gold-accent);
+    border: 1px solid rgba(197, 160, 89, 0.45);
+    background: rgba(197, 160, 89, 0.08);
+}
+.clan-tipo-misto {
+    color: #60a5fa;
+    border: 1px solid rgba(96, 165, 250, 0.45);
+    background: rgba(96, 165, 250, 0.1);
+}

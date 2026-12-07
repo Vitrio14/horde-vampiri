@@ -27,6 +27,7 @@ let systemLogs = []; // log di sistema globali (auth, admin, scritture)
 let saldoGlobale = 0;
 let listaVampiri = [];
 let listaRazze = []; // { id, nome, immagine, descrizione, tradizione, ruolabile, ordine, createdAt }
+let listaClan = []; // { id, nome, immagine, descrizione, ordine, membri:[{nome, fromSystem}], createdAt }
 let comunicazioni = [];
 let documenti = [];
 let itemImagesLib = []; // { id, fileName, dataUrl, size, createdAt }
@@ -57,6 +58,7 @@ const SEZIONI = {
     calcolo: { id: 'calcolo', label: 'Calcolo' },
     inventario: { id: 'inventario', label: 'Inventario' },
     razze: { id: 'razze', label: 'Razze' },
+    clan: { id: 'clan', label: 'Clan' },
     gestione: { id: 'gestione', label: 'Gestione' },
     foto: { id: 'foto', label: 'Foto' }
 };
@@ -71,7 +73,8 @@ const ADMIN_VIEWS = {
     inventario: { id: 'inventario', label: 'Gestione Inventario' },
     materiali: { id: 'materiali', label: 'Tipi Materiale' },
     albero: { id: 'albero', label: 'Albero Genealogico' },
-    razze: { id: 'razze', label: 'Razze' }
+    razze: { id: 'razze', label: 'Razze' },
+    clan: { id: 'clan', label: 'Clan' }
     // 'permessi-gestione' NON è assegnabile — solo gestore Firebase
 };
 
@@ -179,6 +182,9 @@ function applyLocalRemove(collectionName, id) {
     } else if (collectionName === 'razze') {
         listaRazze = (listaRazze || []).filter(v => String(v.id) !== sid);
         scheduleUI(() => { window.renderRazzeSezione?.(); window.renderAdminRazze?.(); }, { priority: 'high' });
+    } else if (collectionName === 'clan') {
+        listaClan = (listaClan || []).filter(v => String(v.id) !== sid);
+        scheduleUI(() => { window.renderClanSezione?.(); window.renderAdminClan?.(); }, { priority: 'high' });
     }
 }
 window.applyLocalRemove = applyLocalRemove;
@@ -432,7 +438,7 @@ window.mostraRegistrazioneMembro = () => {
 /** Permessi standard per un nuovo Neonato (tutte le sezioni membro + extra foto) */
 const PERMESSI_NUOVO_MEMBRO = [
     'albero', 'generale', 'vendite', 'materiali',
-    'saldo', 'calcolo', 'inventario', 'razze', 'foto'
+    'saldo', 'calcolo', 'inventario', 'razze', 'clan', 'foto'
 ];
 
 /**
@@ -932,7 +938,7 @@ window.aggiungiVampiro = async () => {
     if(document.getElementById('admin-vamp-password')) document.getElementById('admin-vamp-password').value = "";
     // Reset checkboxes a default
     document.querySelectorAll('.perm-check').forEach(cb => {
-        cb.checked = ['albero','generale','vendite','materiali','saldo','inventario','razze'].includes(cb.value);
+        cb.checked = ['albero','generale','vendite','materiali','saldo','inventario','razze','clan'].includes(cb.value);
     });
     
     vampireToast("Membro salvato correttamente.", "success");
@@ -2749,6 +2755,9 @@ window.refreshActiveSectionUI = () => {
         case 'razze':
             window.renderRazzeSezione?.();
             break;
+        case 'clan':
+            window.renderClanSezione?.();
+            break;
 case 'albero':
             if (window._alberoDirty) {
                 window._alberoDirty = false;
@@ -2779,6 +2788,7 @@ function startFirestoreListeners() {
         logs: null,
         saldoLogs: null,
         razze: null,
+        clan: null,
         albero: null,
         tipiMateriale: null,
         richieste: null,
@@ -3055,6 +3065,21 @@ function startFirestoreListeners() {
     // Famiglie in core: contatori su Generale / Gestione Membri senza dover aprire la tab
     attachRazze();
 
+    function attachClan() {
+        if (_unsubs.clan) return;
+        _unsubs.clan = onSnapshot(collection(db, "clan"), (snapshot) => {
+            listaClan = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            listaClan.sort((a, b) => (Number(a.ordine) || 0) - (Number(b.ordine) || 0) || String(a.nome || '').localeCompare(String(b.nome || ''), 'it'));
+            scheduleUI(() => {
+                if (isSectionActive('clan') || isAdminVisible()) {
+                    window.renderClanSezione?.();
+                    window.renderAdminClan?.();
+                }
+            }, { priority: 'normal' });
+        }, (err) => console.warn('[clan]', err));
+    }
+    attachClan();
+
     function attachAlbero() {
         if (_unsubs.albero) return;
         _unsubs.albero = onSnapshot(collection(db, "albero_genealogico"), (snapshot) => {
@@ -3112,6 +3137,7 @@ function startFirestoreListeners() {
         saldo: ['saldoLogs'],
         inventario: ['inventario', 'logs'],
         razze: ['razze'],
+        clan: ['clan'],
         albero: ['albero'],
         gestione: []
     };
@@ -3122,6 +3148,7 @@ function startFirestoreListeners() {
         logs: attachLogs,
         saldoLogs: attachSaldoLogs,
         razze: attachRazze,
+        clan: attachClan,
         albero: attachAlbero,
         richieste: attachRichieste,
         systemLogs: attachSystemLogs
@@ -3133,6 +3160,7 @@ function startFirestoreListeners() {
         logs: ['logs'],
         saldoLogs: ['saldoLogs'],
         razze: ['razze'],
+        clan: ['clan'],
         albero: ['albero'],
         richieste: ['richieste'],
         systemLogs: ['systemLogs']
@@ -3175,6 +3203,7 @@ function startFirestoreListeners() {
             if (adminViewId === 'materiali') wanted.add('tipiMateriale');
             if (adminViewId === 'albero') wanted.add('albero');
             if (adminViewId === 'razze') wanted.add('razze');
+            if (adminViewId === 'clan') wanted.add('clan');
             if (adminViewId === 'richieste-membri') wanted.add('richieste');
             if (adminViewId === 'classifiche') {
                 // Solo dati già in memoria (settimana corrente). Altre settimane: on-demand al cambio filtro.
@@ -5596,6 +5625,392 @@ window.rimuoviMembroDaRazza = async function(nome) {
         renderVampiriLists?.();
         window.renderAdminRazze?.();
         window.renderRazzeSezione?.();
+    } catch (err) {
+        vampireToast('Errore: ' + (err.message || err), 'error');
+    }
+};
+
+
+// ========== CLAN (gestione + vista membri) ==========
+function escapeHtmlClan(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/**
+ * Membri clan: [{ nome, fromSystem, grado?, razza? }]
+ * - grado: SEMPRE libero (scritto dal gestore, non dal grado Neonato/Adulto del gestionale)
+ * - razza: SOLO per nomi manuali (esterni); mai mostrata per membri dal gestionale
+ */
+function normalizeClanMembri(clan) {
+    const raw = Array.isArray(clan?.membri) ? clan.membri : [];
+    return raw.map(m => {
+        if (typeof m === 'string') {
+            const nome = m.trim();
+            const sys = (listaVampiri || []).some(v => String(v.nome) === nome);
+            return { nome, fromSystem: !!sys, grado: '', razza: '' };
+        }
+        const nome = String(m?.nome || '').trim();
+        const fromSystem = m?.fromSystem === true
+            || !!(listaVampiri || []).find(v => String(v.nome) === nome && m?.fromSystem !== false);
+        // Preferisci esplicito fromSystem salvato
+        const explicitSys = m?.fromSystem === true;
+        const explicitExt = m?.fromSystem === false;
+        const isSys = explicitExt ? false : (explicitSys || !!(listaVampiri || []).find(v => String(v.nome) === nome));
+        return {
+            nome,
+            fromSystem: isSys,
+            grado: String(m?.grado || '').trim(),
+            // razza solo se esterno
+            razza: isSys ? '' : String(m?.razza || '').trim()
+        };
+    }).filter(m => m.nome).sort((a, b) => {
+        if (a.fromSystem !== b.fromSystem) return a.fromSystem ? -1 : 1;
+        return a.nome.localeCompare(b.nome, 'it');
+    });
+}
+
+function clanTipoLabel(tipo) {
+    return (String(tipo || '').toLowerCase() === 'misto') ? 'Clan misto' : 'Solo Vampiri';
+}
+
+function clanMembroMetaHtml(m) {
+    const parts = [];
+    if (m.grado) {
+        parts.push(`<span class="clan-membro-grado">${escapeHtmlClan(m.grado)}</span>`);
+    }
+    // Razza SOLO se non dal gestionale
+    if (!m.fromSystem && m.razza) {
+        parts.push(`<span class="clan-membro-razza">${escapeHtmlClan(m.razza)}</span>`);
+    }
+    if (!m.fromSystem) {
+        parts.push(`<span class="clan-membro-badge clan-membro-ext">esterno</span>`);
+    }
+    return parts.join(' ');
+}
+
+window._clanDraftMembri = window._clanDraftMembri || [];
+
+window.renderClanSezione = function() {
+    const grid = document.getElementById('clan-grid');
+    if (!grid) return;
+    const q = (document.getElementById('clan-search')?.value || '').toLowerCase().trim();
+    let list = Array.isArray(listaClan) ? [...listaClan] : [];
+    list.sort((a, b) => (Number(a.ordine) || 0) - (Number(b.ordine) || 0) || String(a.nome || '').localeCompare(String(b.nome || ''), 'it'));
+    if (q) {
+        list = list.filter(c => {
+            const mems = normalizeClanMembri(c);
+            const memBlob = mems.map(m => `${m.nome} ${m.grado || ''} ${m.razza || ''}`).join(' ');
+            const tipo = clanTipoLabel(c.tipo);
+            const blob = `${c.nome || ''} ${c.descrizione || ''} ${tipo} ${memBlob}`.toLowerCase();
+            return blob.includes(q);
+        });
+    }
+    if (!list.length) {
+        grid.innerHTML = '<p class="clan-empty">Nessun clan configurato. Il gestore può aggiungerne da Gestione → Clan.</p>';
+        return;
+    }
+    grid.innerHTML = list.map(c => {
+        const mems = normalizeClanMembri(c);
+        const tipo = String(c.tipo || 'vampiri').toLowerCase() === 'misto' ? 'misto' : 'vampiri';
+        const tipoLabel = clanTipoLabel(tipo);
+        const tipoClass = tipo === 'misto' ? 'clan-tipo-misto' : 'clan-tipo-vampiri';
+        const img = c.immagine
+            ? `<img src="${String(c.immagine).replace(/"/g,'&quot;')}" alt="" loading="lazy" onerror="this.style.display='none'">`
+            : `<div class="clan-img-empty">⚔️</div>`;
+        const membriHtml = mems.length
+            ? mems.map(m => `<li>
+                    <strong>${escapeHtmlClan(m.nome)}</strong>
+                    <span class="clan-membro-meta">${clanMembroMetaHtml(m)}</span>
+                </li>`).join('')
+            : '<li class="clan-membro-empty">Nessun membro elencato</li>';
+        return `<article class="clan-card" data-id="${escapeHtmlClan(c.id)}">
+            <div class="clan-card-media">${img}</div>
+            <div class="clan-card-body">
+                <h3 class="clan-card-nome">${escapeHtmlClan(c.nome || '—')}</h3>
+                <div class="clan-card-tipo ${tipoClass}">${escapeHtmlClan(tipoLabel)}</div>
+                <p class="clan-card-desc-label">Descrizione</p>
+                <p class="clan-card-desc">${escapeHtmlClan(c.descrizione || '') || '<span style="opacity:0.4;">—</span>'}</p>
+                <div class="clan-card-membri">
+                    <div class="clan-membri-title">Membri · ${mems.length}</div>
+                    <ul class="clan-membri-list">${membriHtml}</ul>
+                </div>
+            </div>
+        </article>`;
+    }).join('');
+    window.updateClanCarouselNav?.();
+    // bind scroll once
+    if (grid && !grid._clanScrollBound) {
+        grid._clanScrollBound = true;
+        grid.addEventListener('scroll', () => window.updateClanCarouselNav?.(), { passive: true });
+        window.addEventListener('resize', () => window.updateClanCarouselNav?.());
+    }
+};
+
+/** Frecce sinistra/destra: scorri di circa una card */
+window.scrollClanCarousel = function(dir) {
+    const grid = document.getElementById('clan-grid');
+    if (!grid) return;
+    const card = grid.querySelector('.clan-card');
+    const step = card ? (card.offsetWidth + 14) : Math.max(260, Math.floor(grid.clientWidth * 0.85));
+    grid.scrollBy({ left: dir * step, behavior: 'smooth' });
+    setTimeout(() => window.updateClanCarouselNav?.(), 320);
+};
+
+window.updateClanCarouselNav = function() {
+    const grid = document.getElementById('clan-grid');
+    const prev = document.getElementById('clan-nav-prev');
+    const next = document.getElementById('clan-nav-next');
+    if (!grid || !prev || !next) return;
+    const maxScroll = grid.scrollWidth - grid.clientWidth;
+    const needs = maxScroll > 4;
+    prev.style.visibility = needs ? 'visible' : 'hidden';
+    next.style.visibility = needs ? 'visible' : 'hidden';
+    if (!needs) {
+        prev.disabled = true;
+        next.disabled = true;
+        return;
+    }
+    const left = grid.scrollLeft;
+    prev.disabled = left <= 2;
+    next.disabled = left >= maxScroll - 2;
+};
+
+window._renderClanDraftMembriUI = function() {
+    const box = document.getElementById('adm-clan-membri-list');
+    if (!box) return;
+    const draft = Array.isArray(window._clanDraftMembri) ? window._clanDraftMembri : [];
+    if (!draft.length) {
+        box.innerHTML = '<p style="opacity:0.5;font-size:0.75rem;margin:0;">Nessun membro. Dal gestionale: scegli nome + grado libero. Manuale: nome + razza (+ grado opzionale).</p>';
+        return;
+    }
+    box.innerHTML = draft.map((m, i) => {
+        const bits = [];
+        if (m.grado) bits.push(`<span class="clan-membro-grado">${escapeHtmlClan(m.grado)}</span>`);
+        if (!m.fromSystem && m.razza) bits.push(`<span class="clan-membro-razza">${escapeHtmlClan(m.razza)}</span>`);
+        bits.push(m.fromSystem
+            ? '<span style="font-size:0.6rem;color:var(--success-green);">dal gestionale</span>'
+            : '<span style="font-size:0.6rem;color:#f59e0b;">manuale</span>');
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px;border-bottom:1px solid rgba(255,255,255,0.06);">
+            <span style="text-align:left;">
+                <strong>${escapeHtmlClan(m.nome)}</strong>
+                <span style="display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:8px;align-items:center;">${bits.join('')}</span>
+            </span>
+            <button type="button" class="btn-delete" onclick="window.rimuoviMembroDraftClan(${i})">X</button>
+        </div>`;
+    }).join('');
+};
+
+window.aggiungiMembroClanDaSelect = function() {
+    const sel = document.getElementById('adm-clan-membro-select');
+    const gradoInp = document.getElementById('adm-clan-membro-grado-sys');
+    if (!sel) return;
+    const nome = (sel.value || '').trim();
+    if (!nome) return vampireToast('Seleziona un membro dal gestionale.', 'error');
+    const grado = (gradoInp?.value || '').trim();
+    if (!grado) return vampireToast('Inserisci il grado (libero, come vuoi tu).', 'error');
+    if (!Array.isArray(window._clanDraftMembri)) window._clanDraftMembri = [];
+    if (window._clanDraftMembri.some(m => m.nome.toLowerCase() === nome.toLowerCase())) {
+        return vampireToast('Già presente nell\'elenco.', 'info');
+    }
+    window._clanDraftMembri.push({
+        nome,
+        fromSystem: true,
+        grado,
+        razza: '' // mai razza per gestionale
+    });
+    sel.value = '';
+    if (gradoInp) gradoInp.value = '';
+    window._renderClanDraftMembriUI();
+    vampireToast(`${nome} · ${grado} aggiunto.`, 'success');
+};
+
+window.aggiungiMembroClanManuale = function() {
+    const inp = document.getElementById('adm-clan-membro-manuale');
+    const razzaInp = document.getElementById('adm-clan-membro-razza');
+    const gradoInp = document.getElementById('adm-clan-membro-grado-manuale');
+    if (!inp) return;
+    const nome = (inp.value || '').trim();
+    if (!nome) return vampireToast('Scrivi un nome.', 'error');
+    if (nome.length < 2) return vampireToast('Nome troppo corto.', 'error');
+    const razza = (razzaInp?.value || '').trim();
+    if (!razza) return vampireToast('Per i nomi manuali indica la razza.', 'error');
+    const grado = (gradoInp?.value || '').trim();
+    if (!Array.isArray(window._clanDraftMembri)) window._clanDraftMembri = [];
+    if (window._clanDraftMembri.some(m => m.nome.toLowerCase() === nome.toLowerCase())) {
+        return vampireToast('Già presente nell\'elenco.', 'info');
+    }
+    // Manuale: sempre esterno, con razza obbligatoria
+    window._clanDraftMembri.push({
+        nome,
+        fromSystem: false,
+        grado,
+        razza
+    });
+    inp.value = '';
+    if (razzaInp) razzaInp.value = '';
+    if (gradoInp) gradoInp.value = '';
+    window._renderClanDraftMembriUI();
+    vampireToast(`${nome} (esterno · ${razza}${grado ? ' · ' + grado : ''}) aggiunto.`, 'success');
+};
+
+window.rimuoviMembroDraftClan = function(idx) {
+    if (!Array.isArray(window._clanDraftMembri)) return;
+    window._clanDraftMembri.splice(idx, 1);
+    window._renderClanDraftMembriUI();
+};
+
+window.renderAdminClan = function() {
+    const tbody = document.getElementById('adm-clan-body');
+    if (tbody) {
+        const list = [...(listaClan || [])].sort((a, b) => (Number(a.ordine) || 0) - (Number(b.ordine) || 0) || String(a.nome || '').localeCompare(String(b.nome || ''), 'it'));
+        if (!list.length) {
+            tbody.innerHTML = '<tr><td colspan="6" style="opacity:0.5;text-align:center;padding:20px;">Nessun clan. Creane uno con il form sopra.</td></tr>';
+        } else {
+            tbody.innerHTML = list.map(c => {
+                const mems = normalizeClanMembri(c);
+                const nMem = mems.length;
+                const tipoLabel = clanTipoLabel(c.tipo);
+                const preview = mems.slice(0, 3).map(m => {
+                    const extra = [m.grado, (!m.fromSystem && m.razza) ? m.razza : ''].filter(Boolean).join(' · ');
+                    return extra ? `${m.nome} (${extra})` : m.nome;
+                }).join(', ') + (nMem > 3 ? '…' : '');
+                const thumb = c.immagine
+                    ? `<img src="${String(c.immagine).replace(/"/g,'&quot;')}" style="width:40px;height:40px;object-fit:cover;border-radius:50%;border:1px solid rgba(197,160,89,0.4);" onerror="this.style.display='none'">`
+                    : '—';
+                return `<tr>
+                    <td>${thumb}</td>
+                    <td style="text-align:left;"><strong>${escapeHtmlClan(c.nome || '—')}</strong>
+                        <div style="font-size:0.65rem;opacity:0.6;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtmlClan(c.descrizione || '')}</div>
+                        <div style="font-size:0.62rem;opacity:0.55;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtmlClan(preview)}</div>
+                    </td>
+                    <td><span class="clan-card-tipo ${String(c.tipo||'').toLowerCase()==='misto'?'clan-tipo-misto':'clan-tipo-vampiri'}" style="display:inline-block;">${escapeHtmlClan(tipoLabel)}</span></td>
+                    <td>${nMem}</td>
+                    <td>${c.ordine != null ? c.ordine : 0}</td>
+                    <td style="white-space:nowrap;">
+                        <button type="button" class="btn-delete" style="border-color:var(--gold-accent);color:var(--gold-accent);" onclick="window.caricaClan('${String(c.id).replace(/'/g,"\\'")}')">Modifica</button>
+                        <button type="button" class="btn-delete" onclick="window.eliminaClan('${String(c.id).replace(/'/g,"\\'")}')">X</button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+    }
+    const sel = document.getElementById('adm-clan-membro-select');
+    if (sel) {
+        const cur = sel.value;
+        const opts = ['<option value="">— Seleziona membro gestionale —</option>'].concat(
+            (listaVampiri || []).slice().sort(typeof compareMembriPerGrado === 'function' ? compareMembriPerGrado : ((a,b)=>String(a.nome).localeCompare(String(b.nome),'it')))
+                .map(m => {
+                    const g = m.grado ? ` (${m.grado})` : '';
+                    return `<option value="${escapeHtmlClan(m.nome)}">${escapeHtmlClan(m.nome)}${escapeHtmlClan(g)}</option>`;
+                })
+        );
+        sel.innerHTML = opts.join('');
+        if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
+    }
+    window._renderClanDraftMembriUI();
+};
+
+window.resetFormClan = function() {
+    ['adm-clan-nome','adm-clan-immagine','adm-clan-descrizione','adm-clan-edit-id',
+     'adm-clan-membro-manuale','adm-clan-membro-razza','adm-clan-membro-grado-manuale','adm-clan-membro-grado-sys'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+    const o = document.getElementById('adm-clan-ordine');
+    if (o) o.value = '0';
+    const tipoV = document.getElementById('adm-clan-tipo-vampiri');
+    const tipoM = document.getElementById('adm-clan-tipo-misto');
+    if (tipoV) tipoV.checked = true;
+    if (tipoM) tipoM.checked = false;
+    window._clanDraftMembri = [];
+    window._renderClanDraftMembriUI();
+};
+
+window.caricaClan = function(id) {
+    const c = (listaClan || []).find(x => String(x.id) === String(id));
+    if (!c) return vampireToast('Clan non trovato.', 'error');
+    document.getElementById('adm-clan-edit-id').value = c.id || '';
+    document.getElementById('adm-clan-nome').value = c.nome || '';
+    document.getElementById('adm-clan-immagine').value = c.immagine || '';
+    document.getElementById('adm-clan-descrizione').value = c.descrizione || '';
+    document.getElementById('adm-clan-ordine').value = c.ordine != null ? c.ordine : 0;
+    const isMisto = String(c.tipo || '').toLowerCase() === 'misto';
+    const tipoV = document.getElementById('adm-clan-tipo-vampiri');
+    const tipoM = document.getElementById('adm-clan-tipo-misto');
+    if (tipoV) tipoV.checked = !isMisto;
+    if (tipoM) tipoM.checked = isMisto;
+    window._clanDraftMembri = normalizeClanMembri(c).map(m => ({
+        nome: m.nome,
+        fromSystem: !!m.fromSystem,
+        grado: m.grado || '',
+        razza: m.fromSystem ? '' : (m.razza || '')
+    }));
+    window._renderClanDraftMembriUI();
+    window.apriAdminView?.('clan');
+};
+
+window.salvaClan = async function() {
+    if (!hasAdminPerm('clan') && !currentUser?.isAdmin) return vampireToast('Non hai il permesso Clan.', 'error');
+    const nome = (document.getElementById('adm-clan-nome')?.value || '').trim();
+    if (!nome) return vampireToast('Inserisci il nome del clan.', 'error');
+    const immagine = (document.getElementById('adm-clan-immagine')?.value || '').trim();
+    const descrizione = (document.getElementById('adm-clan-descrizione')?.value || '').trim();
+    const ordine = Number(document.getElementById('adm-clan-ordine')?.value) || 0;
+    const editId = (document.getElementById('adm-clan-edit-id')?.value || '').trim();
+    const tipoMisto = document.getElementById('adm-clan-tipo-misto')?.checked === true;
+    const tipo = tipoMisto ? 'misto' : 'vampiri';
+    const membri = (window._clanDraftMembri || []).map(m => {
+        const fromSystem = !!m.fromSystem;
+        return {
+            nome: String(m.nome || '').trim(),
+            fromSystem,
+            grado: String(m.grado || '').trim(),
+            razza: fromSystem ? '' : String(m.razza || '').trim()
+        };
+    }).filter(m => m.nome);
+    const data = {
+        nome,
+        immagine,
+        descrizione,
+        ordine,
+        tipo,
+        membri,
+        updatedAt: Date.now()
+    };
+    try {
+        if (editId) {
+            await setDoc(doc(db, 'clan', editId), data, { merge: true });
+            logSystemEvent('clan', 'modifica', `Clan aggiornato: ${nome} (${tipo})`, { id: editId, nome, tipo, nMembri: membri.length });
+            vampireToast(`Clan "${nome}" aggiornato.`, 'success');
+        } else {
+            data.createdAt = Date.now();
+            const ref = await addDoc(collection(db, 'clan'), data);
+            logSystemEvent('clan', 'crea', `Clan creato: ${nome} (${tipo})`, { id: ref.id, nome, tipo, nMembri: membri.length });
+            vampireToast(`Clan "${nome}" creato.`, 'success');
+        }
+        window.resetFormClan();
+    } catch (err) {
+        vampireToast('Errore: ' + (err.message || err), 'error');
+    }
+};
+
+window.eliminaClan = async function(id) {
+    if (!hasAdminPerm('clan') && !currentUser?.isAdmin) return vampireToast('Non hai il permesso Clan.', 'error');
+    const c = (listaClan || []).find(x => String(x.id) === String(id));
+    const nome = c?.nome || id;
+    const res = await Swal.fire({
+        title: `Eliminare il clan "${nome}"?`,
+        html: '<p style="font-size:0.85rem;">L\'elenco membri del clan verrà eliminato con il documento.</p>',
+        icon: 'warning', showCancelButton: true, confirmButtonColor: '#8b0000', background: '#111', color: '#fff'
+    });
+    if (!res.isConfirmed) return;
+    try {
+        await deleteDoc(doc(db, 'clan', id));
+        applyLocalRemove('clan', id);
+        logSystemEvent('clan', 'elimina', `Clan eliminato: ${nome}`, { id });
+        vampireToast('Clan eliminato.', 'success');
+        window.renderAdminClan?.();
+        window.renderClanSezione?.();
     } catch (err) {
         vampireToast('Errore: ' + (err.message || err), 'error');
     }
