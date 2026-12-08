@@ -23,7 +23,6 @@ let venditeMateriali = [];
 let inventarioDati = [];
 let logs = [];
 let saldoLogs = [];
-let systemLogs = []; // log di sistema globali (auth, admin, scritture)
 let saldoGlobale = 0;
 let listaVampiri = [];
 let listaRazze = []; // { id, nome, immagine, descrizione, tradizione, ruolabile, ordine, createdAt }
@@ -34,8 +33,6 @@ let itemImagesLib = []; // { id, fileName, dataUrl, size, createdAt }
 let tipiMateriale = []; // { id, nome, prezzoUnitario, percPropria, percDinastia, percEkaton, sezioni:[], attivo }
 let alberoNodi = []; // { id, nome, cognome, clan, anno, parentId, foto, note, ordine, morto, reietto, ritoCarne, createdAt }
 let richiesteMembri = []; // { id, nome, grado, codice, password, stato, timestamp }
-let _cachedClientIp = null;
-let _ipFetchPromise = null;
 
 
 // Utente loggato corrente (null se non autenticato)
@@ -209,76 +206,10 @@ function fsCacheSet(key, data) {
 }
 
 
-// --- LOG DI SISTEMA (auth, admin, scritture) ---
-async function resolveClientIp() {
-    if (_cachedClientIp) return _cachedClientIp;
-    if (_ipFetchPromise) return _ipFetchPromise;
-    _ipFetchPromise = (async () => {
-        try {
-            const ctrl = new AbortController();
-            const t = setTimeout(() => ctrl.abort(), 2500);
-            const res = await fetch('https://api.ipify.org?format=json', { signal: ctrl.signal });
-            clearTimeout(t);
-            if (res.ok) {
-                const j = await res.json();
-                _cachedClientIp = (j && j.ip) ? String(j.ip) : 'sconosciuto';
-            } else {
-                _cachedClientIp = 'sconosciuto';
-            }
-        } catch (_) {
-            _cachedClientIp = 'sconosciuto';
-        }
-        return _cachedClientIp;
-    })();
-    return _ipFetchPromise;
-}
-
-/**
- * Registra un evento nel log di sistema (non blocca l'UI se fallisce).
- */
-/**
- * Log di sistema leggero: non blocca l'UI.
- * - IP in cache dopo la prima chiamata
- * - scrittura Firestore in background (fire-and-forget)
- * - meta limitata per non gonfiare i documenti
- */
+// --- LOG DI SISTEMA: DISATTIVATO (sezione rimossa) ---
+/** No-op: i system_logs non vengono più scritti su Firestore */
 function logSystemEvent(tipo, azione, dettagli, meta = null, opts = {}) {
-    // Cattura contesto subito (prima che currentUser cambi su logout)
-    const utente = (opts.utente != null)
-        ? opts.utente
-        : (currentUser?.nome || 'Anonimo');
-    const ruolo = (opts.ruolo != null)
-        ? opts.ruolo
-        : (currentUser?.isAdmin ? 'gestore' : (currentUser ? 'membro' : 'anonimo'));
-    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent.slice(0, 200) : '';
-    let metaSafe = null;
-    if (meta && typeof meta === 'object') {
-        try {
-            const s = JSON.stringify(meta);
-            metaSafe = s.length > 800 ? { _truncated: true, preview: s.slice(0, 400) } : meta;
-        } catch (_) {
-            metaSafe = null;
-        }
-    }
-    const base = {
-        timestamp: Date.now(),
-        tipo: String(tipo || 'altro').slice(0, 40),
-        azione: String(azione || 'evento').slice(0, 60),
-        utente: String(utente).slice(0, 80),
-        ruolo: String(ruolo).slice(0, 20),
-        dettagli: String(dettagli || '').slice(0, 600),
-        userAgent: ua,
-        meta: metaSafe
-    };
-    // Background: non awaitato dai caller
-    (async () => {
-        try {
-            const ip = await resolveClientIp();
-            await addDoc(collection(db, 'system_logs'), { ...base, ip: ip || 'sconosciuto' });
-        } catch (err) {
-            console.warn('[system_logs] scrittura fallita:', err?.code || err?.message || err);
-        }
-    })();
+    // intenzionalmente vuoto — restano logs inventario, saldo, richieste, ecc.
 }
 window.logSystemEvent = logSystemEvent;
 
@@ -330,13 +261,24 @@ window.unlockSite = async () => {
             return;
         }
 
-        // Login membro riuscito
+        // Login membro riuscito — sempre tutte le sezioni core navbar
+        const permessiNorm = normalizeMemberPermessi(
+            Array.isArray(found.permessi) ? found.permessi : PERMESSI_MEMBRO_CORE
+        );
+        try {
+            const prev = Array.isArray(found.permessi) ? found.permessi.map(String).sort().join(',') : '';
+            const next = [...permessiNorm].sort().join(',');
+            if (prev !== next && found.nome) {
+                setDoc(doc(db, 'membri', found.nome), { permessi: permessiNorm }, { merge: true }).catch(() => {});
+            }
+        } catch (_) {}
+
         currentUser = {
             nome: found.nome,
             grado: found.grado || "",
             codice: found.codice,
             password: found.password,
-            permessi: Array.isArray(found.permessi) ? found.permessi : ["generale"],
+            permessi: permessiNorm,
             permessiAdmin: Array.isArray(found.permessiAdmin) ? found.permessiAdmin : [],
             isAdmin: false
         };
@@ -435,11 +377,30 @@ window.mostraRegistrazioneMembro = () => {
     setTimeout(() => document.getElementById('reg-nome')?.focus(), 50);
 };
 
-/** Permessi standard per un nuovo Neonato (tutte le sezioni membro + extra foto) */
-const PERMESSI_NUOVO_MEMBRO = [
+/** Sezioni membro standard (navbar giocatore) — sempre assegnate a nuovi membri */
+const PERMESSI_MEMBRO_CORE = [
     'albero', 'generale', 'vendite', 'materiali',
-    'saldo', 'calcolo', 'inventario', 'razze', 'clan', 'foto'
+    'saldo', 'calcolo', 'inventario', 'razze', 'clan'
 ];
+
+/** Permessi standard per un nuovo Neonato / richiesta accettata (core + extra foto) */
+const PERMESSI_NUOVO_MEMBRO = [
+    ...PERMESSI_MEMBRO_CORE, 'foto'
+];
+
+/**
+ * Garantisce tutte le sezioni core della navbar (Albero, Famiglie, Clan, …).
+ * Mantiene extra già presenti (es. foto). Rimuove chiavi obsolete.
+ */
+function normalizeMemberPermessi(raw) {
+    const set = new Set(Array.isArray(raw) ? raw.map(String) : []);
+    PERMESSI_MEMBRO_CORE.forEach(p => set.add(p));
+    const allowed = new Set([...Object.keys(SEZIONI), 'foto']);
+    return [...set].filter(p => allowed.has(p));
+}
+window.normalizeMemberPermessi = normalizeMemberPermessi;
+window.PERMESSI_MEMBRO_CORE = PERMESSI_MEMBRO_CORE;
+window.PERMESSI_NUOVO_MEMBRO = PERMESSI_NUOVO_MEMBRO;
 
 /**
  * Registrazione pubblica: crea profilo in membri con grado Neonato e permessi completi.
@@ -908,10 +869,11 @@ window.aggiungiVampiro = async () => {
         return vampireToast("Il codice deve essere esattamente 4 cifre numeriche.", "error");
     }
     
-    // Raccogli permessi
-    const permessi = [];
+    // Raccogli permessi: se non spuntati, usa tutti i core; altrimenti normalizza (aggiunge core mancanti)
+    let permessi = [];
     document.querySelectorAll('.perm-check:checked').forEach(cb => permessi.push(cb.value));
-    if(permessi.length === 0) permessi.push('generale');
+    if (permessi.length === 0) permessi = [...PERMESSI_MEMBRO_CORE];
+    else permessi = normalizeMemberPermessi(permessi);
 
     // Controlla unicità codice se fornito
     if(codice) {
@@ -938,7 +900,8 @@ window.aggiungiVampiro = async () => {
     if(document.getElementById('admin-vamp-password')) document.getElementById('admin-vamp-password').value = "";
     // Reset checkboxes a default
     document.querySelectorAll('.perm-check').forEach(cb => {
-        cb.checked = ['albero','generale','vendite','materiali','saldo','inventario','razze','clan'].includes(cb.value);
+        // Tutte le sezioni giocatore spuntate di default (foto resta a scelta)
+        cb.checked = PERMESSI_MEMBRO_CORE.includes(cb.value);
     });
     
     vampireToast("Membro salvato correttamente.", "success");
@@ -2791,8 +2754,7 @@ function startFirestoreListeners() {
         clan: null,
         albero: null,
         tipiMateriale: null,
-        richieste: null,
-        systemLogs: null
+        richieste: null
     };
 
     // Ref-count: quanti "contenuti" tengono aperto un listener (sezione o admin view)
@@ -2803,8 +2765,7 @@ function startFirestoreListeners() {
         razze: 0,
         albero: 0,
         tipiMateriale: 0,
-        richieste: 0,
-        systemLogs: 0
+        richieste: 0
     };
     // Cache one-shot: evita onSnapshot continui (ogni update = letture)
     const _onceLoaded = {
@@ -3123,10 +3084,6 @@ function startFirestoreListeners() {
         );
     }
 
-    function attachSystemLogs() {
-        // Solo da Backup on-demand (troppo rumoroso in live)
-        return;
-    }
 
     /** Dipendenze per sezione membro */
     const SECTION_DEPS = {
@@ -3151,7 +3108,6 @@ function startFirestoreListeners() {
         clan: attachClan,
         albero: attachAlbero,
         richieste: attachRichieste,
-        systemLogs: attachSystemLogs
     };
 
     const UNSUB_KEYS = {
@@ -3162,8 +3118,7 @@ function startFirestoreListeners() {
         razze: ['razze'],
         clan: ['clan'],
         albero: ['albero'],
-        richieste: ['richieste'],
-        systemLogs: ['systemLogs']
+        richieste: ['richieste']
     };
 
     let _activeSectionDeps = new Set();
@@ -4885,7 +4840,7 @@ window.accettaRichiestaMembro = async function(id) {
             grado: r.grado || 'Neonato',
             codice,
             password,
-            permessi: [...PERMESSI_NUOVO_MEMBRO],
+            permessi: normalizeMemberPermessi([...PERMESSI_NUOVO_MEMBRO]),
             permessiAdmin: [],
             creatoDaRichiesta: true,
             creatoAt: Date.now(),
@@ -5087,7 +5042,7 @@ window.backupLoadPreview = async function(full = false) {
         let lastDoc = null;
         let pages = 0;
         const maxPages = full ? 50 : 1;
-        const useTs = ['system_logs', 'logs', 'saldo_logs', 'comunicazioni', 'documenti', 'richieste_membri', 'vendite', 'vendite_materiali'].includes(col);
+        const useTs = ['logs', 'saldo_logs', 'comunicazioni', 'documenti', 'richieste_membri', 'vendite', 'vendite_materiali'].includes(col);
         while (pages < maxPages) {
             const parts = [];
             if (BACKUP_COLS_WITH_WEEK.has(col) && week) {
@@ -5208,7 +5163,6 @@ window.backupDeleteFiltered = async function() {
         const idSet = new Set(ids);
         if (col === 'vendite') vendite = (vendite || []).filter(v => !idSet.has(v.id));
         if (col === 'vendite_materiali') venditeMateriali = (venditeMateriali || []).filter(v => !idSet.has(v.id));
-        if (col === 'system_logs') systemLogs = (systemLogs || []).filter(v => !idSet.has(v.id));
         if (col === 'logs') logs = (logs || []).filter(v => !idSet.has(v.id));
         if (col === 'saldo_logs') saldoLogs = (saldoLogs || []).filter(v => !idSet.has(v.id));
         vampireToast(`Eliminati ${done} da ${col}.`, 'success');
@@ -5221,141 +5175,6 @@ window.backupDeleteFiltered = async function() {
 };
 
 console.info('[Backup] modulo attivo: onBackupCollectionChange, backupLoadPreview, initBackupPanel');
-
-// ========== LOG DI SISTEMA (UI + filtri) ==========
-function formatSystemLogDate(ts) {
-    if (!ts) return '—';
-    try {
-        return new Date(ts).toLocaleString('it-IT', {
-            day: '2-digit', month: '2-digit', year: 'numeric',
-            hour: '2-digit', minute: '2-digit', second: '2-digit'
-        });
-    } catch (_) {
-        return String(ts);
-    }
-}
-
-window.renderSystemLogs = function() {
-    const tbody = document.getElementById('system-logs-body');
-    if (!tbody) return;
-
-    const qText = (document.getElementById('syslog-search')?.value || '').toLowerCase().trim();
-    const qTipo = (document.getElementById('syslog-tipo')?.value || '').trim();
-    const qUser = (document.getElementById('syslog-utente')?.value || '').toLowerCase().trim();
-    const qFrom = document.getElementById('syslog-from')?.value || '';
-    const qTo = document.getElementById('syslog-to')?.value || '';
-
-    let fromTs = 0, toTs = Infinity;
-    if (qFrom) {
-        const d = new Date(qFrom + 'T00:00:00');
-        if (!isNaN(d)) fromTs = d.getTime();
-    }
-    if (qTo) {
-        const d = new Date(qTo + 'T23:59:59');
-        if (!isNaN(d)) toTs = d.getTime();
-    }
-
-    let list = Array.isArray(systemLogs) ? [...systemLogs] : [];
-    list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-
-    list = list.filter(e => {
-        const ts = e.timestamp || 0;
-        if (ts < fromTs || ts > toTs) return false;
-        if (qTipo && e.tipo !== qTipo) return false;
-        if (qUser && !(String(e.utente || '').toLowerCase().includes(qUser))) return false;
-        if (qText) {
-            const blob = [
-                e.tipo, e.azione, e.utente, e.ruolo, e.dettagli, e.ip, e.userAgent,
-                e.meta ? JSON.stringify(e.meta) : ''
-            ].join(' ').toLowerCase();
-            if (!blob.includes(qText)) return false;
-        }
-        return true;
-    });
-
-    const countEl = document.getElementById('syslog-count');
-    if (countEl) countEl.textContent = `${list.length} eventi` + (list.length !== systemLogs.length ? ` (su ${systemLogs.length} caricati)` : '');
-
-    if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="7" style="opacity:0.5;text-align:center;padding:24px;">Nessun evento corrisponde ai filtri.</td></tr>';
-        return;
-    }
-
-    const tipoColor = {
-        auth: '#60a5fa', admin: '#c5a059', membro: '#e8a0bf', vendita: '#2ecc71',
-        materiali: '#947a44', inventario: '#a78bfa', saldo: '#f59e0b', albero: '#34d399',
-        razze: '#c084fc', dinamico: '#38bdf8', altro: '#9ca3af'
-    };
-
-    tbody.innerHTML = list.map(e => {
-        const col = tipoColor[e.tipo] || '#9ca3af';
-        const metaStr = e.meta ? `<details style="margin-top:4px;"><summary style="cursor:pointer;font-size:0.65rem;color:#888;">meta</summary><pre style="font-size:0.6rem;white-space:pre-wrap;max-width:280px;margin:4px 0 0;opacity:0.8;">${String(JSON.stringify(e.meta, null, 0)).replace(/</g,'&lt;').slice(0,500)}</pre></details>` : '';
-        const uaShort = (e.userAgent || '').slice(0, 48) + ((e.userAgent || '').length > 48 ? '…' : '');
-        return `<tr>
-            <td style="white-space:nowrap;font-family:monospace;font-size:0.72rem;">${formatSystemLogDate(e.timestamp)}</td>
-            <td><span style="display:inline-block;padding:2px 8px;border:1px solid ${col};color:${col};border-radius:4px;font-size:0.65rem;text-transform:uppercase;letter-spacing:0.5px;">${e.tipo || '—'}</span></td>
-            <td style="font-size:0.75rem;font-weight:700;color:var(--gold-accent);">${e.azione || '—'}</td>
-            <td style="text-align:left;">
-                <strong>${e.utente || '—'}</strong>
-                <span style="display:block;font-size:0.6rem;opacity:0.55;text-transform:uppercase;">${e.ruolo || ''}</span>
-            </td>
-            <td style="text-align:left;font-size:0.78rem;max-width:340px;">${(e.dettagli || '—').replace(/</g,'&lt;')}${metaStr}</td>
-            <td style="font-family:monospace;font-size:0.72rem;white-space:nowrap;">${e.ip || '—'}</td>
-            <td style="font-size:0.6rem;opacity:0.55;max-width:140px;overflow:hidden;text-overflow:ellipsis;" title="${(e.userAgent || '').replace(/"/g,'&quot;')}">${uaShort || '—'}</td>
-        </tr>`;
-    }).join('');
-};
-
-window.resetSystemLogFilters = function() {
-    ['syslog-search','syslog-tipo','syslog-utente','syslog-from','syslog-to'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.value = '';
-    });
-    window.renderSystemLogs();
-};
-
-window.exportSystemLogsCSV = function() {
-    const qText = (document.getElementById('syslog-search')?.value || '').toLowerCase().trim();
-    const qTipo = (document.getElementById('syslog-tipo')?.value || '').trim();
-    const qUser = (document.getElementById('syslog-utente')?.value || '').toLowerCase().trim();
-    const qFrom = document.getElementById('syslog-from')?.value || '';
-    const qTo = document.getElementById('syslog-to')?.value || '';
-    let fromTs = 0, toTs = Infinity;
-    if (qFrom) { const d = new Date(qFrom + 'T00:00:00'); if (!isNaN(d)) fromTs = d.getTime(); }
-    if (qTo) { const d = new Date(qTo + 'T23:59:59'); if (!isNaN(d)) toTs = d.getTime(); }
-    let list = [...(systemLogs || [])].sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
-    list = list.filter(e => {
-        const ts = e.timestamp || 0;
-        if (ts < fromTs || ts > toTs) return false;
-        if (qTipo && e.tipo !== qTipo) return false;
-        if (qUser && !(String(e.utente||'').toLowerCase().includes(qUser))) return false;
-        if (qText) {
-            const blob = [e.tipo,e.azione,e.utente,e.ruolo,e.dettagli,e.ip,e.userAgent].join(' ').toLowerCase();
-            if (!blob.includes(qText)) return false;
-        }
-        return true;
-    });
-    const rows = [['Data','Tipo','Azione','Utente','Ruolo','Dettagli','IP','UserAgent']];
-    list.forEach(e => {
-        rows.push([
-            formatSystemLogDate(e.timestamp),
-            e.tipo||'', e.azione||'', e.utente||'', e.ruolo||'',
-            (e.dettagli||'').replace(/\n/g,' '),
-            e.ip||'', (e.userAgent||'').replace(/,/g,';')
-        ]);
-    });
-    const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g,'""') + '"').join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'system-logs-' + new Date().toISOString().slice(0,10) + '.csv';
-    a.click();
-    URL.revokeObjectURL(a.href);
-    vampireToast('CSV esportato (' + list.length + ' righe).', 'success');
-};
-
-
-
 
 // ========== RAZZE (gestione + vista membri) ==========
 function escapeHtmlRazze(s) {
