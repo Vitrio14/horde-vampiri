@@ -1601,6 +1601,7 @@
                                 <div class="permessi-group-items">
                                     <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="comunicazioni"> Comunicazioni &amp; Link</label>
                                     <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="membri"> Gestione Membri</label>
+                                    <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="richieste-membri"> Richieste Membri</label>
                                     <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="storico-vendite"> Storico Vendite</label>
                                     <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="classifiche"> Classifiche</label>
                                     <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="finanze"> Gestione Finanze</label>
@@ -1609,6 +1610,7 @@
                                     <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="albero"> Albero Genealogico</label>
                                     <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="razze"> Famiglie</label>
                                     <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="clan"> Clan</label>
+                                    <label class="perm-label"><input type="checkbox" class="perm-admin-check" value="backup"> Backup &amp; Pulizia</label>
                                 </div>
                             </div>
                         </div>
@@ -1708,16 +1710,11 @@
     <script>
         window.apriAdminView = function(viewId) {
             // Controllo permesso sulla sottosezione
-            if (viewId === 'permessi-gestione' || viewId === 'backup' || viewId === 'richieste-membri') {
-                // Solo gestore pieno (Firebase)
+            // permessi-gestione resta solo gestore pieno; le altre tab (incluse richieste/backup) sono delegabili
+            if (viewId === 'permessi-gestione') {
                 if (!window.currentUser || !window.currentUser.isAdmin) {
                     if (typeof window.vampireToast === 'function') {
-                        const msg = viewId === 'backup'
-                            ? 'Solo il gestore può usare Backup & Pulizia.'
-                            : (viewId === 'richieste-membri'
-                                ? 'Solo il gestore può gestire le richieste membri.'
-                                : 'Solo il gestore può assegnare i permessi di Gestione.');
-                        window.vampireToast(msg, 'error');
+                        window.vampireToast('Solo il gestore può assegnare i permessi di Gestione.', 'error');
                     }
                     return;
                 }

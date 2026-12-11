@@ -64,14 +64,16 @@ const SEZIONI = {
 const ADMIN_VIEWS = {
     comunicazioni: { id: 'comunicazioni', label: 'Comunicazioni & Link' },
     membri: { id: 'membri', label: 'Gestione Membri' },
+    'richieste-membri': { id: 'richieste-membri', label: 'Richieste Membri' },
     'storico-vendite': { id: 'storico-vendite', label: 'Storico Vendite' },
     classifiche: { id: 'classifiche', label: 'Classifiche' },
     finanze: { id: 'finanze', label: 'Gestione Finanze' },
     inventario: { id: 'inventario', label: 'Gestione Inventario' },
     materiali: { id: 'materiali', label: 'Tipi Materiale' },
     albero: { id: 'albero', label: 'Albero Genealogico' },
-    razze: { id: 'razze', label: 'Razze' },
-    clan: { id: 'clan', label: 'Clan' }
+    razze: { id: 'razze', label: 'Famiglie' },
+    clan: { id: 'clan', label: 'Clan' },
+    backup: { id: 'backup', label: 'Backup & Pulizia' }
     // 'permessi-gestione' NON è assegnabile — solo gestore Firebase
 };
 
@@ -786,8 +788,8 @@ function filterAdminMenuCards() {
     document.querySelectorAll('.admin-menu-card[data-admin-view]').forEach(card => {
         const viewId = card.getAttribute('data-admin-view');
         if (!viewId) return;
-        // Solo il gestore pieno vede la card "Permessi Gestione"
-        if (viewId === 'permessi-gestione' || viewId === 'backup' || viewId === 'richieste-membri') {
+        // Solo il gestore pieno vede la card "Permessi Gestione" (non delegabile)
+        if (viewId === 'permessi-gestione') {
             card.style.display = currentUser?.isAdmin ? '' : 'none';
             return;
         }
@@ -3057,7 +3059,7 @@ function startFirestoreListeners() {
     }
 
     function attachRichieste() {
-        if (!currentUser?.isAdmin) return;
+        if (!currentUser?.isAdmin && !hasAdminPerm('richieste-membri')) return;
         if (_unsubs.richieste) return;
         _unsubs.richieste = onSnapshot(
             query(collection(db, "richieste_membri"), where("stato", "==", "pending"), limit(50)),
@@ -4798,9 +4800,8 @@ window.renderAdminRichiesteMembri = async function() {
 };
 
 window.accettaRichiestaMembro = async function(id) {
-    if (!currentUser?.isAdmin && !hasAdminPerm('richieste-membri') && !hasAdminPerm('membri')) {
-        // gestore pieno o chi ha membri
-        if (!currentUser?.isAdmin) return vampireToast('Solo il gestore può accettare le richieste.', 'error');
+    if (!currentUser?.isAdmin && !hasAdminPerm('richieste-membri')) {
+        return vampireToast('Non hai il permesso Richieste Membri.', 'error');
     }
     const r = (richiesteMembri || []).find(x => x.id === id);
     if (!r) return vampireToast('Richiesta non trovata.', 'error');
@@ -4862,7 +4863,9 @@ window.accettaRichiestaMembro = async function(id) {
 };
 
 window.rifiutaRichiestaMembro = async function(id) {
-    if (!currentUser?.isAdmin) return vampireToast('Solo il gestore può rifiutare le richieste.', 'error');
+    if (!currentUser?.isAdmin && !hasAdminPerm('richieste-membri')) {
+        return vampireToast('Non hai il permesso Richieste Membri.', 'error');
+    }
     const r = (richiesteMembri || []).find(x => x.id === id);
     if (!r) return vampireToast('Richiesta non trovata.', 'error');
     const conf = await Swal.fire({
@@ -4891,7 +4894,9 @@ window.rifiutaRichiestaMembro = async function(id) {
 };
 
 window.eliminaRichiestaMembro = async function(id) {
-    if (!currentUser?.isAdmin) return vampireToast('Solo il gestore può eliminare le richieste.', 'error');
+    if (!currentUser?.isAdmin && !hasAdminPerm('richieste-membri')) {
+        return vampireToast('Non hai il permesso Richieste Membri.', 'error');
+    }
     const conf = await Swal.fire({
         title: 'Eliminare record richiesta?',
         icon: 'warning',
@@ -5030,7 +5035,7 @@ window.onBackupCollectionChange = function() {
 };
 
 window.backupLoadPreview = async function(full = false) {
-    if (!currentUser?.isAdmin) return vampireToast('Solo il gestore.', 'error');
+    if (!currentUser?.isAdmin && !hasAdminPerm('backup')) return vampireToast('Non hai il permesso Backup & Pulizia.', 'error');
     const col = document.getElementById('backup-collection')?.value || 'vendite';
     const week = document.getElementById('backup-week')?.value || '';
     const lim = Math.min(2000, Math.max(50, Number(document.getElementById('backup-limit')?.value) || 500));
@@ -5134,7 +5139,7 @@ window.backupDownloadCSV = function() {
 };
 
 window.backupDeleteFiltered = async function() {
-    if (!currentUser?.isAdmin) return vampireToast('Solo il gestore.', 'error');
+    if (!currentUser?.isAdmin && !hasAdminPerm('backup')) return vampireToast('Non hai il permesso Backup & Pulizia.', 'error');
     if (!_backupDocs.length) return vampireToast('Carica prima i documenti.', 'error');
     const col = document.getElementById('backup-collection')?.value || '';
     const promptText = col === 'membri' ? 'ELIMINA MEMBRI' : 'ELIMINA';
