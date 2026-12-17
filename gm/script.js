@@ -2468,26 +2468,41 @@ function loadPlayers() {
                     folderIdList.push(fDoc.id);
                 });
 
-                // Contatori: TUTTI i player attivi (no rito/uscita)
+                // Contatori: player in Giocatori (no rito/uscita), divisi in Attivi / Inattivi per grado
                 const countByFolder = {};
                 // Adulto = Adulta+Adulto, Neonato = Neonata+Neonato (badge resta distinto)
-                const countByGrado = {
-                    Ekaton: 0,
-                    Mentore: 0,
-                    Adulto: 0,
-                    Neonato: 0,
-                    Ospite: 0,
-                    '': 0
-                };
-                let totalActive = 0;
+                function emptyGradoCounts() {
+                    return { Ekaton: 0, Mentore: 0, Adulto: 0, Neonato: 0, Ospite: 0, '': 0 };
+                }
+                const countByGradoAttivi = emptyGradoCounts();
+                const countByGradoInattivi = emptyGradoCounts();
+                let totalAttivi = 0;
+                let totalInattivi = 0;
                 const orphanIds = [];
+
+                function bumpGrado(bucket, gradoRaw) {
+                    const g = (gradoRaw || '').trim();
+                    if (g === 'Ekaton') bucket.Ekaton++;
+                    else if (g === 'Mentore') bucket.Mentore++;
+                    else if (g === 'Adulta' || g === 'Adulto') bucket.Adulto++;
+                    else if (g === 'Neonata' || g === 'Neonato') bucket.Neonato++;
+                    else if (g === 'Ospite') bucket.Ospite++;
+                    else bucket['']++;
+                }
 
                 playersSnapshot.forEach(doc => {
                     const p = doc.data();
                     const exitType = resolveExitType(p);
                     if (exitType) return;
 
-                    totalActive++;
+                    const isInattivo = !!p.inattivo;
+                    if (isInattivo) {
+                        totalInattivi++;
+                        bumpGrado(countByGradoInattivi, p.grado);
+                    } else {
+                        totalAttivi++;
+                        bumpGrado(countByGradoAttivi, p.grado);
+                    }
 
                     const fid = p.folderId || '';
                     if (fid && validFolderIds.has(fid)) {
@@ -2495,14 +2510,6 @@ function loadPlayers() {
                     } else {
                         orphanIds.push(doc.id);
                     }
-
-                    const g = (p.grado || '').trim();
-                    if (g === 'Ekaton') countByGrado.Ekaton++;
-                    else if (g === 'Mentore') countByGrado.Mentore++;
-                    else if (g === 'Adulta' || g === 'Adulto') countByGrado.Adulto++;
-                    else if (g === 'Neonata' || g === 'Neonato') countByGrado.Neonato++;
-                    else if (g === 'Ospite') countByGrado.Ospite++;
-                    else countByGrado['']++;
                 });
 
                 // Auto-riparazione: se c'è esattamente 1 cartella e ci sono orfani, li riassegna
@@ -2530,11 +2537,16 @@ function loadPlayers() {
                     { key: 'Ospite', label: 'Ospite', cls: 'grado-ospite' },
                     { key: '', label: 'Senza grado', cls: 'grado-none' }
                 ];
-                let legendChips = gradoOrder.map(g => {
-                    const n = countByGrado[g.key] || 0;
-                    if (n === 0) return '';
-                    return `<span class="players-legend-chip ${g.cls}"><b>${g.label}</b> ${n}</span>`;
-                }).filter(Boolean).join('');
+                function buildGradoLegendChips(countByGrado) {
+                    return gradoOrder.map(g => {
+                        const n = countByGrado[g.key] || 0;
+                        if (n === 0) return '';
+                        return `<span class="players-legend-chip ${g.cls}"><b>${g.label}</b> ${n}</span>`;
+                    }).filter(Boolean).join('');
+                }
+                const legendChipsAttivi = buildGradoLegendChips(countByGradoAttivi);
+                const legendChipsInattivi = buildGradoLegendChips(countByGradoInattivi);
+                const totalInGiocatori = totalAttivi + totalInattivi;
 
                 const orphanHint = orphanIds.length > 0
                     ? `<button type="button" class="players-legend-chip grado-none" style="cursor:pointer;font:inherit;"
@@ -2545,14 +2557,26 @@ function loadPlayers() {
                     : '';
 
                 container.innerHTML += `
-                    <div class="players-legend-bar" style="grid-column: 1 / -1;">
-                        <div class="players-legend-total">
-                            <i class="fa-solid fa-users"></i>
-                            <span>Totale attivi: <b>${formatNumber(totalActive)}</b></span>
+                    <div class="players-legend-stack" style="grid-column: 1 / -1;">
+                        <div class="players-legend-bar players-legend-attivi">
+                            <div class="players-legend-total">
+                                <i class="fa-solid fa-users"></i>
+                                <span>Attivi: <b>${formatNumber(totalAttivi)}</b></span>
+                                <span class="players-legend-subtotal">su ${formatNumber(totalInGiocatori)} in Giocatori</span>
+                            </div>
+                            <div class="players-legend-chips">
+                                ${legendChipsAttivi || '<span class="players-legend-chip grado-none">Nessun player attivo</span>'}
+                                ${orphanHint}
+                            </div>
                         </div>
-                        <div class="players-legend-chips">
-                            ${legendChips || '<span class="players-legend-chip grado-none">Nessun player</span>'}
-                            ${orphanHint}
+                        <div class="players-legend-bar players-legend-inattivi">
+                            <div class="players-legend-total">
+                                <i class="fa-solid fa-moon"></i>
+                                <span>Inattivi: <b>${formatNumber(totalInattivi)}</b></span>
+                            </div>
+                            <div class="players-legend-chips">
+                                ${legendChipsInattivi || '<span class="players-legend-chip grado-none">Nessun player inattivo</span>'}
+                            </div>
                         </div>
                     </div>
                 `;
