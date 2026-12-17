@@ -1150,27 +1150,46 @@ function compareMembriPerGrado(a, b) {
     return String(a?.nome || '').localeCompare(String(b?.nome || ''), 'it');
 }
 
-function contaGradiMembri() {
-    // Contatori su tutti i membri (sospesi inclusi)
+function gradiKeys() {
     // Unificati M/F: Ekaton | Mentori | Adulti | Neonati
-    const keys = [
+    return [
         { label: 'Ekaton', match: ['ekaton', 'originario', 'originaria'] },
         { label: 'Mentori', match: ['mentore', 'mentori'] },
         { label: 'Adulti', match: ['adulto', 'adulta', 'adulti'] },
         { label: 'Neonati', match: ['neonato', 'neonata', 'neonati'] }
     ];
+}
+
+/** Solo membri con account attivo (non sospeso) */
+function membriNonSospesi() {
+    return (listaVampiri || []).filter(v => v.sospeso !== true);
+}
+
+/** Contatori per grado su una lista di membri (un solo bucket per persona) */
+function contaGradiSuLista(lista) {
+    const keys = gradiKeys();
     const counts = {};
     keys.forEach(k => { counts[k.label] = 0; });
-    membriAttivi().forEach(v => {
+    (lista || []).forEach(v => {
         const g = (v.grado || '').toLowerCase().trim();
         for (const k of keys) {
             if (k.match.includes(g)) {
                 counts[k.label]++;
-                break; // un solo bucket per membro
+                break;
             }
         }
     });
     return keys.map(k => ({ label: k.label, count: counts[k.label] }));
+}
+
+/** Membri per grado: SOLO attivi (esclude account sospesi) */
+function contaGradiMembri() {
+    return contaGradiSuLista(membriNonSospesi());
+}
+
+/** Inattivi per grado: SOLO account sospesi */
+function contaGradiMembriSospesi() {
+    return contaGradiSuLista(membriSospesi());
 }
 
 function normalizzaNomeFamiglia(s) {
@@ -1234,15 +1253,28 @@ function contaMembriFamiglie() {
 }
 
 function htmlContatoriRanghi(compact) {
+    // Solo attivi (non sospesi), per grado
     const rows = contaGradiMembri();
-    const total = membriAttivi().length;
-    const nSos = membriSospesi().length;
+    const total = membriNonSospesi().length;
     const chips = rows.map(r =>
         `<span class="rango-count-chip"><span class="rango-count-label">${r.label}</span><strong class="rango-count-num">${r.count}</strong></span>`
     ).join('');
-    const tot = `<span class="rango-count-chip rango-count-tot"><span class="rango-count-label">Totale</span><strong class="rango-count-num">${total}</strong></span>`;
-    const inatt = `<span class="rango-count-chip rango-count-inattivi" title="Credenziali sospese"><span class="rango-count-label">Inattivi</span><strong class="rango-count-num">${nSos}</strong></span>`;
-    return `<div class="rango-count-wrap${compact ? ' is-compact' : ''}">${chips}${tot}${inatt}</div>`;
+    const tot = `<span class="rango-count-chip rango-count-tot" title="Solo account attivi (non sospesi)"><span class="rango-count-label">Totale attivi</span><strong class="rango-count-num">${total}</strong></span>`;
+    return `<div class="rango-count-wrap${compact ? ' is-compact' : ''}">${chips}${tot}</div>`;
+}
+
+/** Contatori inattivi (account sospesi) separati per grado */
+function htmlContatoriInattivi(compact) {
+    const rows = contaGradiMembriSospesi();
+    const nSos = membriSospesi().length;
+    const chips = rows.map(r =>
+        `<span class="rango-count-chip rango-count-inattivi" title="Account sospeso · ${r.label}"><span class="rango-count-label">${r.label}</span><strong class="rango-count-num">${r.count}</strong></span>`
+    ).join('');
+    const tot = `<span class="rango-count-chip rango-count-inattivi" title="Totale account sospesi"><span class="rango-count-label">Totale inattivi</span><strong class="rango-count-num">${nSos}</strong></span>`;
+    return `<div class="rango-count-block">
+        <div class="rango-count-title">Inattivi per grado <span style="font-weight:500;opacity:0.75;text-transform:none;letter-spacing:0;">(account sospesi)</span></div>
+        <div class="rango-count-wrap${compact ? ' is-compact' : ''}">${chips}${tot}</div>
+    </div>`;
 }
 
 function htmlContatoriFamiglie(compact) {
@@ -1258,10 +1290,12 @@ function htmlContatoriFamiglie(compact) {
 }
 
 function htmlBloccoContatoriMembri(compact) {
+    // Usato sia in Generale (#membri-ranghi-counter) sia in Gestione Membri (#admin-membri-ranghi-counter)
     return `<div class="rango-count-block">
-        <div class="rango-count-title">Membri per grado</div>
+        <div class="rango-count-title">Membri per grado <span style="font-weight:500;opacity:0.75;text-transform:none;letter-spacing:0;">(solo attivi)</span></div>
         ${htmlContatoriRanghi(compact)}
     </div>
+    ${htmlContatoriInattivi(compact)}
     ${htmlContatoriFamiglie(compact)}`;
 }
 
